@@ -43,7 +43,7 @@ public sealed record Connection
     /// <summary>The IANA time zone of the person: a day of a report is a day there. Empty: this computer's.</summary>
     public string TimeZone { get; init; } = "";
 
-    /// <summary>What the host can: <c>share</c>, <c>images</c>, <c>wait</c>, <c>currency</c>, <c>tax</c>, <c>barcode</c>, <c>receipt</c>.</summary>
+    /// <summary>What the host can: <c>share</c>, <c>images</c>, <c>wait</c>, <c>currency</c>, <c>tax</c>, <c>barcode</c>, <c>receipt</c>, <c>tse</c>.</summary>
     public IReadOnlyList<string> Features { get; init; } = [];
 
     public int SalesPerBatch { get; init; } = Limits.SalesPerBatch;
@@ -71,7 +71,7 @@ public sealed record Connection
     /// What this version keeps of the host's records. Raise it with every new field of a list, a product or a sale: the version before dropped the field from what it kept, and
     /// the host answers "nothing new" to its state. Without reading everything again this one would take "never read" for "none" – and take it away with the next change.
     /// </summary>
-    public const int CurrentReads = 3;
+    public const int CurrentReads = 4;
 
     /// <summary>The <see cref="CurrentReads"/> of the version that read the lists and sales here.</summary>
     public int Reads { get; init; }
@@ -121,6 +121,9 @@ public sealed record ListEntry(Connection Connection, SaleList List)
 
     /// <summary>The people of the list may be looked at by its owner and its managers.</summary>
     public bool CanSeeMembers => CanEdit && !Connection.IsLocal && Connection.Can("share");
+
+    /// <summary>Its sales go through the certified security device (TSE) of its owner (<see cref="Business.FiscalTill"/>).</summary>
+    public bool IsFiscal => List.Fiscal is not null;
 
     /// <summary>Somebody a list is shared with may leave it.</summary>
     public bool CanLeave => !IsOwner && !Connection.IsLocal;

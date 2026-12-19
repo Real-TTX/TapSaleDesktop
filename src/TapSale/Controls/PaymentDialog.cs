@@ -25,6 +25,12 @@ internal sealed class PaymentDialog : OverlayDialog
     private readonly IconLabel _confirmLabel = new() { Icon = "check", IconSize = 20, HorizontalAlignment = HorizontalAlignment.Center };
     private bool _isBooking;
 
+    /// <summary>The sale is being written, or its signature is waited for: nothing changes the amount, nothing closes the dialog.</summary>
+    public bool IsBooking => _isBooking;
+
+    /// <summary>The booking with the signature (tests).</summary>
+    internal Task Booking { get; private set; } = Task.CompletedTask;
+
     public PaymentDialog(SaleDraft draft)
         : base(draft.IsPayout ? T("Auszahlen", "Pay out") : T("Bezahlen", "Payment"))
     {
@@ -99,16 +105,19 @@ internal sealed class PaymentDialog : OverlayDialog
             return true;
         }
 
-        return !_draft.IsPayout && Keypad.HandleKey(e);
+        return _isBooking || (!_draft.IsPayout && Keypad.HandleKey(e));
     }
 
-    public override bool HandleText(string? text) => !_draft.IsPayout && Keypad.HandleText(text);
+    public override bool HandleText(string? text) => _isBooking || (!_draft.IsPayout && Keypad.HandleText(text));
 
     public override void BeginScan() => Cash.Remember();
 
     public override void ForgetScan() => Cash.Restore();
 
-    /// <summary>Writes the sale and says so; a refusal of the business layer is shown and the dialog stays.</summary>
+    /// <summary>
+    /// Writes the sale and says so; a refusal of the business layer is shown and the dialog stays. At a list with a security device the change stands here until the signature is there,
+    /// or the till goes on without it.
+    /// </summary>
     public void Book()
     {
         if (_isBooking || !Confirm.IsEnabled)
@@ -121,7 +130,17 @@ internal sealed class PaymentDialog : OverlayDialog
         try
         {
             var sale = SaleService.Complete(_draft, _draft.IsPayout ? null : Cash.Cents ?? _draft.TotalCents);
-            Booked?.Invoke(this, sale);
+            if (FiscalTill.IsWaiting(sale))
+            {
+                _confirmLabel.Text = T("Wird signiert …", "Signing …");
+                Keypad.IsEnabled = false;
+                Quick.Values.ToList().ForEach(button => button.IsEnabled = false);
+                Booking = SignAsync(sale);
+            }
+            else
+            {
+                Booked?.Invoke(this, sale);
+            }
         }
         catch (BusinessException exception)
         {
@@ -138,8 +157,28 @@ internal sealed class PaymentDialog : OverlayDialog
         }
     }
 
+    private async Task SignAsync(Sale sale)
+    {
+        try
+        {
+            sale = await FiscalTill.SignedAsync(_draft.List, sale);
+        }
+        catch (Exception exception) when (exception is IOException or System.Data.Common.DbException)
+        {
+            // the sale is on the disk since before: it only has no signature here yet
+            Core.Infrastructure.Log.Error("The signature could not be kept", exception);
+        }
+
+        Booked?.Invoke(this, sale);
+    }
+
     private void Refresh()
     {
+        if (_isBooking && Booking != Task.CompletedTask)
+        {
+            return;
+        }
+
         if (_draft.IsPayout)
         {
             _confirmLabel.Text = _draft.TotalCents == 0 ? T("Abschließen", "Complete") : T("Ausgezahlt", "Paid out");

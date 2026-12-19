@@ -61,6 +61,7 @@ public partial class SettingsPage : UserControl
         FullScreenSwitch.IsCheckedChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { StartInFullScreen = FullScreenSwitch.IsChecked == true }));
         PrinterChoice.SelectionChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { Printer = PrinterChoice.SelectedIndex > 0 ? _printers[PrinterChoice.SelectedIndex - 1] : "" }));
         PaperChoice.SelectionChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { Paper = (ReceiptPaper)Math.Max(0, PaperChoice.SelectedIndex) }));
+        ShowEverySwitch.IsCheckedChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { ShowEveryReceipt = ShowEverySwitch.IsChecked == true }));
         PrintEverySwitch.IsCheckedChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { PrintEveryReceipt = PrintEverySwitch.IsChecked == true }));
         CheckUpdatesSwitch.IsCheckedChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { CheckForUpdates = CheckUpdatesSwitch.IsChecked == true }));
         AutoInstallSwitch.IsCheckedChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { InstallUpdatesAutomatically = AutoInstallSwitch.IsChecked == true }));
@@ -198,6 +199,7 @@ public partial class SettingsPage : UserControl
             FullScreenSwitch.IsChecked = settings.StartInFullScreen;
             ShowPrinters(settings.Printer);
             PaperChoice.SelectedIndex = (int)settings.Paper;
+            ShowEverySwitch.IsChecked = settings.ShowEveryReceipt ?? ListService.List(withArchived: false).Any(list => list.IsFiscal);
             PrintEverySwitch.IsChecked = settings.PrintEveryReceipt;
             CheckUpdatesSwitch.IsChecked = settings.CheckForUpdates;
             AutoInstallSwitch.IsChecked = settings.InstallUpdatesAutomatically;

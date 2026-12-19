@@ -47,8 +47,8 @@ internal static class Snapshot
     [
         "setup-welcome", "setup-options", "setup-progress", "setup-finish", "setup-update", "setup-uninstall",
         "welcome", "connect-code",
-        "till", "till-order", "till-list", "till-sections", "till-drilldown", "till-payment", "till-payout", "till-change", "till-shift-open", "till-shift-close", "till-fullscreen", "till-narrow",
-        "sales", "sale", "report", "lists", "list-general", "list-products", "list-categories", "list-receipt", "list-share", "product-form", "category-form", "refused",
+        "till", "till-order", "till-list", "till-sections", "till-drilldown", "till-payment", "till-payout", "till-change", "till-receipt", "till-shift-open", "till-shift-close", "till-fullscreen", "till-narrow",
+        "sales", "sale", "report", "lists", "list-general", "list-tse", "list-products", "list-categories", "list-receipt", "list-share", "product-form", "category-form", "refused",
         .. SettingsTabs.Select(tab => $"settings-{tab}"),
         "about", "toast",
     ];
@@ -286,6 +286,19 @@ internal static class Snapshot
         Shot("till-payment");
         till.Payment.Book();
         Shot("till-change");
+        // the same at a list with a security device: the receipt is there by itself
+        var plain = ListService.Get(sample.Fair);
+        TapSaleStore.Write(store => store.SaveList(plain.Connection.Id, plain.List with { Fiscal = SampleData.Seller, ReceiptHeader = null }));
+        till.Refresh();
+        till.ShowReceipt(ListService.Get(sample.Fair), SampleData.Signed(till.LastSale!));
+        Shot("till-receipt");
+        till.CloseDialog();
+        window.ShowListForm(sample.Fair, Pages.ListForm.GeneralTab);
+        window.ListForm.ScrollToFiscal();
+        Shot("list-tse");
+        window.ShowTill();
+        TapSaleStore.Write(store => store.SaveList(plain.Connection.Id, plain.List));
+        till.Refresh();
         // the sale of the picture goes again: every picture shows the same numbers
         TapSaleStore.Write(store => store.RemoveSale(sample.Cloud.Id, till.LastSale!.Id));
         TapSaleStore.Write(store => store.Outbox(sample.Cloud.Id).ForEach(call => store.RemoveOutbox(call.Sequence)));

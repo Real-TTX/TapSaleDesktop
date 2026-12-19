@@ -47,7 +47,7 @@ src/TapSale.Core     (no UI)
                      connection: send, take lists, read feeds, pictures, wait) + OutboxSender, ListService (lists, categories, products, pictures), Cart +
                      SaleDraft, SaleService, ShiftService, ReportService, RefusedService, MemberService (online only), TransferService, CashEntry, ProductColors,
                      AccessPolicy (policies and roles), SampleData, SettingsService, UpdateService, InstallService, InstallerOptions, AutostartService, MacAppBundle
-                     PrintService (the receipt of a sale on a printer), ScanReader (a scanner is a keyboard that types faster than a person)
+                     FiscalTill (the till at a list with a security device, TSE), PrintService (the receipt of a sale on a printer), ScanReader (a scanner is a keyboard that types faster than a person)
   Printing/          IPrinterSystem: GdiPrinterSystem (Windows), CupsPrinterSystem (macOS, a PDF), SamplePrinterSystem (tests, pictures); IPrintSheet, PaperWidths
   MatCloud/          COPY of MatCloud's contract
 src/TapSale          the app: App (start, single instance, setup, tray, notifications), MainWindow (title bar with the list chooser, MatNav, page host with history, keys),
@@ -89,7 +89,13 @@ src/TapSale          the app: App (start, single instance, setup, tray, notifica
   read again (`IsOutdated`) the field is locked and a product says nothing about it; else this version would take "never read" for "none" and take it away at the host.
 - **A scan never pays.** The window gives every character and the Enter to `ScanReader`; a code in the order adds its product, one that comes while the payment or the shift is open is
   forgotten: the amount typed before it comes back and its Enter completes nothing (`OverlayDialog.BeginScan`, `ForgetScan`).
-- **A sale is booked before its receipt is printed**, and a printer without paper only leaves a message. The last line of every receipt says that there is no TSE; it stays.
+- **A sale is booked before its receipt is printed**, and a printer without paper only leaves a message. The last line of a receipt says that there is no TSE (or that it is one for
+  tests); it stays.
+- **A list with a certified security device** (TSE, `ListEntry.IsFiscal`; TapSale docs/APP-API.md "Security device"): the host speaks to it, never this app, and it is set up in the
+  browser. `FiscalTill.Follow` after every change of the order (begun with the first product, given up when it is emptied; `Cart.Sold` is neither), the sale has the id of the order.
+  `PaymentDialog` books first, as always, then waits for the signature: at most `FiscalRules.Patience`, not without a network. No answer: `FiscalTill.GoOn` writes "Keine Verbindung zum
+  Server" into the sale and its call, so the host never signs it afterwards. What the host answers later replaces it. Until the answer the stamp of a sale here is its beginning and
+  `Waiting`. The receipt opens by itself there (`AppSettings.ShowsReceiptOf`): the law wants it handed out.
 - Money only through the domain (`Money.TryParse`, `Money.Format`), totals through `SaleRules`, numbers of a report through `Report.Build`.
 - Days count in the time zone of the connection's person (`Connection.Zone`).
 - Tokens: `TokenStore` only, never in a log, a message or the outbox.
@@ -99,7 +105,8 @@ src/TapSale          the app: App (start, single instance, setup, tray, notifica
 - A list page has the toolbar above and the actions below (positive to negative, delete apart); a form Speichern, Zurück, gap, Löschen. Errors at their field.
 - An automatic update never restarts a till in use: not while a shift is open or an order is begun (`MainWindow.IsSelling`).
 - The copies (MatDesktop, MatCloud) are never edited here: `node tools/matdesktop-copy.js <src/TapSale>` in MatDesign, `node ../MatCloud/tools/contract-copy.js src/TapSale.Core`.
-- The About page says that TapSale has no certified security device (TSE) and who may not use it in Germany. Never again that it is "only an open cash drawer": an app that
+- The About page says who in Germany needs a certified security device (TSE), that TapSale has none by itself, and that connecting one works with test devices only so far. Never that
+  TapSale fulfils the law. Never again that it is "only an open cash drawer": an app that
   records cash sales is a till in the sense of § 146a AO (TapSale docs/REVIEW.md).
 - Versions: release `<major>.<minor>.<build>-<date>` (main), nightly `nightly-<build>-<date>` (dev), local `local-<date>`.
 - Git: branches `main` (release) and `dev` (nightly). Commits only under the owner's name: no co-author trailers, no assistant names.

@@ -20,7 +20,10 @@ internal sealed class ReceiptSheet : IPrintSheet, IDisposable
     private const double LettersPerWidth = 21;
 
     /// <summary>One line of the paper: its texts, where they begin, and what it is drawn with.</summary>
-    private sealed record Line(double Height, bool IsRule, bool IsStrong, (string Text, float Left)[] Texts);
+    private sealed record Line(double Height, bool IsRule, bool IsStrong, (string Text, float Left)[] Texts, QrCode? Code = null);
+
+    /// <summary>A QR code in points: 40 mm wide where there is room, at least the 30 mm the DSFinV-K wants, with its light border.</summary>
+    private double CodeSize => Math.Min(Right, 40 / 25.4 * 72);
 
     private readonly SKTypeface _regular = Face(SKFontStyle.Normal);
     private readonly SKTypeface _bold = Face(SKFontStyle.Bold);
@@ -62,6 +65,11 @@ internal sealed class ReceiptSheet : IPrintSheet, IDisposable
         if (row.Kind == ReceiptRowKind.Line)
         {
             return [new Line(_size * 0.9, true, false, [])];
+        }
+
+        if (row.Kind == ReceiptRowKind.Code)
+        {
+            return [new Line(CodeSize, false, false, [], QrCode.Of(row.Left))];
         }
 
         // the spaces before a text set it in
@@ -213,6 +221,32 @@ internal sealed class ReceiptSheet : IPrintSheet, IDisposable
             {
                 var middle = (float)(top + (line.Height / 2));
                 canvas.DrawLine(0, middle, (float)Width, middle, rule);
+                continue;
+            }
+
+            if (line.Code is { } code)
+            {
+                // whole modules without soft edges: the paper of a receipt printer knows only black and white
+                using var module = new SKPaint { Color = SKColors.Black, IsAntialias = false };
+                var size = (float)(CodeSize / (code.Size + 8));
+                var corner = (float)((Right - CodeSize) / 2);
+                for (var y = 0; y < code.Size; y++)
+                {
+                    for (var x = 0; x < code.Size; x++)
+                    {
+                        var from = x;
+                        while (code[x, y])
+                        {
+                            x++;
+                        }
+
+                        if (x > from)
+                        {
+                            canvas.DrawRect(SKRect.Create(corner + ((from + 4) * size), (float)top + ((y + 4) * size), (x - from) * size, size), module);
+                        }
+                    }
+                }
+
                 continue;
             }
 

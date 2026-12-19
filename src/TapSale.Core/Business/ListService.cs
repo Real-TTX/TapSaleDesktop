@@ -144,7 +144,7 @@ public static class ListService
     {
         var sold = store.HasSales(entry.Key) || store.Shifts(entry.Key).Count > 0 || store.Refused().Any(refused => refused.IsSale && refused.ConnectionId == entry.Connection.Id && refused.ListId == entry.List.Id);
         var own = entry.Currency;
-        return entry.Connection.CanCurrency
+        return entry.Connection.CanCurrency && !entry.IsFiscal
             ? [.. Currencies.All.Where(other => Currencies.CanChange(own, other, sold, entry.List.Products.Count > 0)).UnionBy([own], other => other.Code)]
             : [own];
     }
@@ -374,6 +374,20 @@ public static class ListService
             if (rate is not null && rate != before?.TaxRate && !entry.Connection.CanTax)
             {
                 throw new BusinessException(NeedsUpdate(entry.Connection, T("Steuersätze", "tax rates")).Message, nameof(Product.TaxRate));
+            }
+
+            if (list.Fiscal is { } seller && input.IsActive)
+            {
+                // what the security device signs knows the rates of Germany, and a receipt says why there is none
+                if (!FiscalRules.IsAllowed(rate))
+                {
+                    throw new BusinessException(T("Mit TSE nur 19 %, 7 % oder kein Satz.", "With the TSE only 19%, 7% or no rate."), nameof(Product.TaxRate));
+                }
+
+                if (rate is null && seller.ExemptNote is not { Length: > 0 })
+                {
+                    throw new BusinessException(T("Bitte den Steuersatz angeben. Ohne Satz muss der Eigentümer unter „TSE und Finanzamt“ sagen, warum.", "Please enter the tax rate. Without one, the owner has to say why under “TSE and tax office”."), nameof(Product.TaxRate));
+                }
             }
 
             var code = input.Barcode is null ? before?.Barcode : Barcodes.Clean(input.Barcode) is { Length: > 0 } typed ? typed : null;

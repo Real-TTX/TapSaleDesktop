@@ -103,6 +103,7 @@ internal sealed class ConnectionSync(Guid connectionId)
             {
                 // the host was away, perhaps for an update: what it can is asked again
                 _knowsPerson = false;
+                FiscalTill.NotReached(connectionId);
                 // whatever it was, the sync of a till never ends: it says so and tries again
                 if (exception is not ApiException)
                 {
@@ -118,6 +119,7 @@ internal sealed class ConnectionSync(Guid connectionId)
 
     private void SignedOut()
     {
+        FiscalTill.NotReached(connectionId);
         ConnectionService.SignedOut(connectionId);
         Report(ConnectionState.SignedOut, SyncService.SignedOutText);
     }

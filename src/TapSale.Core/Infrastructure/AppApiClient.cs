@@ -184,6 +184,11 @@ internal sealed class AppApiClient : IDisposable
     public Task<Shift> CloseShiftAsync(Guid id, ShiftCloseInput input, CancellationToken ct) =>
         SendAsync<Shift>(HttpMethod.Post, $"shifts/{id}/close", Json(input), ct, shift => shift.Id == id);
 
+    /// <summary>An order is begun at the security device of its list.</summary>
+    public Task<FiscalAnswer> BeginOrderAsync(Guid id, FiscalStartInput input, CancellationToken ct) => SendAsync<FiscalAnswer>(HttpMethod.Post, $"tse/{id}/start", Json(input), ct, answer => answer.Id == id);
+
+    public Task<FiscalAnswer> AbortOrderAsync(Guid id, FiscalAbortInput input, CancellationToken ct) => SendAsync<FiscalAnswer>(HttpMethod.Post, $"tse/{id}/abort", Json(input), ct, answer => answer.Id == id);
+
     public Task<FeedAnswer> FeedAsync(Guid list, long after, CancellationToken ct) => GetAsync<FeedAnswer>($"lists/{list}/feed?after={after}&limit=500", ct);
 
     // ---- People ----------------------------------------------------------------------------------------------------

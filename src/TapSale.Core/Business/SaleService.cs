@@ -24,7 +24,7 @@ public static class SaleService
 {
     /// <summary>
     /// Books an order that was paid. <paramref name="tenderedCents"/> is the cash taken (null for a payout). The same draft booked again – a double click – is
-    /// the same sale and returns it.
+    /// the same sale and returns it. At a list with a security device <see cref="FiscalTill.SignedAsync"/> comes next.
     /// </summary>
     public static Sale Complete(SaleDraft draft, long? tenderedCents)
     {
@@ -69,6 +69,7 @@ public static class SaleService
                 TenderedCents = computed.TenderedCents,
                 ChangeCents = computed.ChangeCents,
                 Lines = [.. computed.Lines],
+                Fiscal = FiscalTill.StampFor(store, entry, draft.StartedAt ?? now, now),
             };
             store.SaveSale(draft.List.ConnectionId, made);
             ListService.Enqueue(store, entry.Connection, OutboxKind.Sale, made.ListId, made.Id, made);

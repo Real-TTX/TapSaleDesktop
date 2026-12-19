@@ -6,9 +6,9 @@ ohne Konto, in **MatCloud** oder auf einem **eigenen Server**, allein oder mit a
 
 ![Die Kasse: links die Produkte als Kacheln mit den Kategorien als Filter, rechts die Bestellung mit Summe und „Kassieren“](docs/images/till-order-light.png)
 
-> **Keine Kasse mit TSE.** TapSale hat keine zertifizierte technische Sicherheitseinrichtung. Wer in Deutschland seine Einnahmen für die Steuer
-> aufzeichnen muss, darf Barverkäufe damit nicht erfassen (§ 146a AO): Dafür braucht es eine Kasse mit TSE oder eine offene Ladenkasse, die auf Papier
-> gezählt wird. Andere Länder haben eigene Regeln.
+> **Deutschland:** Wer seine Einnahmen für die Steuer aufzeichnen muss, darf Barverkäufe nur mit einer Kasse erfassen, die eine zertifizierte technische
+> Sicherheitseinrichtung (TSE) hat (§ 146a AO). TapSale hat selbst keine. Eine Verkaufsliste in MatCloud oder auf einem Server lässt sich dort im Browser mit der Cloud-TSE
+> von fiskaly verbinden, bisher nur mit Testgeräten: Bis sich das ändert, darf TapSale für solche Einnahmen nicht benutzt werden. Andere Länder haben eigene Regeln.
 
 ## Varianten
 
@@ -29,6 +29,8 @@ Alle sprechen dieselbe [App-API](https://github.com/Real-TTX/TapSale/blob/main/d
   als gekauft wird, sagt TapSale, was auszuzahlen ist. Ein Doppeltipp bucht einmal.
 - **Belege drucken:** auf jedem Drucker des Computers, auch auf einem Bondrucker mit seinem Treiber (Rolle 80 oder 58 mm) – mit einem Knopf nach dem Verkauf, mit Strg+P, später aus
   den Verkäufen oder nach jedem Verkauf von selbst. Was oben und unten steht, legst du an der Verkaufsliste fest.
+- **TSE:** Hat eine Verkaufsliste eine (eingerichtet wird sie im Browser), signiert sie jeden Verkauf. Der Beleg öffnet sich von selbst und trägt Signatur und QR-Code; ist die TSE
+  nicht erreichbar, geht es nach höchstens sechs Sekunden ohne weiter, und der Beleg sagt es.
 - **Barcode-Scanner** (USB oder Bluetooth, wie eine Tastatur): Ein Scan legt das Produkt in die Bestellung. Kennt die Liste den Code nicht, bietet TapSale an, das Produkt anzulegen.
 - **Steuersätze** je Produkt: die enthaltene Steuer steht auf dem Beleg, in der Auswertung und im CSV. TapSale schlägt von sich aus keinen vor; wer keine Umsatzsteuer ausweist
   (Kleinunternehmer), lässt das Feld leer.

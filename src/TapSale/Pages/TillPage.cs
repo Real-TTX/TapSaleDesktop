@@ -125,6 +125,8 @@ internal sealed class TillPage : UserControl
 
     public ShiftDialog? Shift => _overlay.Dialog as ShiftDialog;
 
+    public ReceiptDialog? ReceiptPaper => _overlay.Dialog as ReceiptDialog;
+
     /// <summary>The sale booked last, while its change stands on the till.</summary>
     public Sale? LastSale => _lastSale;
 
@@ -151,7 +153,7 @@ internal sealed class TillPage : UserControl
         {
             if (e.Key == Key.Escape)
             {
-                _overlay.Close();
+                CloseByPerson();
                 return true;
             }
 
@@ -226,7 +228,11 @@ internal sealed class TillPage : UserControl
     /// <summary>A scanner read a code: its product goes into the order. While somebody pays it changes nothing, and completes nothing.</summary>
     public void Scan(string code)
     {
-        if (_overlay.Dialog is OverlayDialog dialog)
+        if (_overlay.Dialog is ReceiptDialog)
+        {
+            _overlay.Close(); // the next customer
+        }
+        else if (_overlay.Dialog is OverlayDialog dialog)
         {
             dialog.ForgetScan();
             return;
@@ -312,20 +318,56 @@ internal sealed class TillPage : UserControl
         Message.Hide();
         var key = _list.Key;
         var dialog = new PaymentDialog(CartOf(key).Checkout(_list));
-        dialog.CloseRequested += (_, _) => _overlay.Close();
+        dialog.CloseRequested += (_, _) => CloseByPerson();
         dialog.Booked += (_, sale) =>
         {
-            _lastSale = sale;
-            CartOf(key).Clear();
-            SearchBox.Text = "";
-            _overlay.Close();
-            ShowOrder();
-            if (SettingsService.Get().PrintEveryReceipt)
+            CartOf(key).Sold();
+            if (_overlay.Dialog == dialog)
+            {
+                _overlay.Close();
+            }
+
+            if (_list?.Key == key)
+            {
+                _lastSale = sale;
+                SearchBox.Text = "";
+                ShowOrder();
+            }
+
+            var settings = SettingsService.Get();
+            if (settings.PrintEveryReceipt)
             {
                 _ = PageActions.RunAsync(Message, () => PrintService.PrintAsync(key, sale));
             }
+            else if (_list is { } list && list.Key == key && settings.ShowsReceiptOf(list) && !_overlay.IsOpen)
+            {
+                ShowReceipt(list, sale);
+            }
         };
         _overlay.Show(dialog);
+    }
+
+    /// <summary>The receipt of a sale over the till.</summary>
+    internal void ShowReceipt(ListEntry list, Sale sale)
+    {
+        var change = sale.TotalCents < 0 ? F("Ausgezahlt: {0}", "Paid out: {0}", Formats.Amount(-sale.TotalCents, list.Currency)) : F("Rückgeld: {0}", "Change: {0}", Formats.Amount(sale.ChangeCents ?? 0, list.Currency));
+        var dialog = new ReceiptDialog(list, sale, change);
+        dialog.CloseRequested += (_, _) => _overlay.Close();
+        dialog.PrintRequested += async (_, _) =>
+        {
+            _overlay.Close();
+            await SalesPage.PrintAsync(Message, list.Key, sale);
+        };
+        _overlay.Show(dialog);
+    }
+
+    /// <summary>Esc, the cross, a click beside the dialog: not while a sale is being signed.</summary>
+    private void CloseByPerson()
+    {
+        if (Payment is not { IsBooking: true })
+        {
+            _overlay.Close();
+        }
     }
 
     /// <summary>Opens or closes the shift of the person at this list.</summary>
@@ -412,6 +454,8 @@ internal sealed class TillPage : UserControl
             {
                 Message.Show(string.Join(Environment.NewLine, notes), InfoSeverity.Warning);
             }
+
+            FiscalTill.Follow(list, CartOf(list.Key)); // the list got its security device while an order stood there
 
             if (_category is { } category && category != NoCategory && list.List.Categories.All(existing => existing.Id != category || !existing.IsActive))
             {
@@ -915,6 +959,11 @@ internal sealed class TillPage : UserControl
             _carts[key] = cart = new Cart();
             cart.Changed += (_, _) =>
             {
+                if (_list is { } open && open.Key == key)
+                {
+                    FiscalTill.Follow(open, cart);
+                }
+
                 if (!cart.IsEmpty)
                 {
                     _lastSale = null;
@@ -933,6 +982,7 @@ internal sealed class TillPage : UserControl
     private void Subscribe()
     {
         DataEvents.Changed += OnDataChanged;
+        FiscalTill.OutageChanged += OnOutageChanged;
         SettingsService.Changed += OnSettingsChanged;
         _clockTimer.Start();
     }
@@ -940,11 +990,29 @@ internal sealed class TillPage : UserControl
     private void Unsubscribe()
     {
         DataEvents.Changed -= OnDataChanged;
+        FiscalTill.OutageChanged -= OnOutageChanged;
         SettingsService.Changed -= OnSettingsChanged;
         _clockTimer.Stop();
     }
 
     private void OnDataChanged(object? sender, DataChange change) => PostRefresh();
+
+    private void OnOutageChanged(object? sender, (ListKey List, bool IsOut) outage) => Ui.Post(() =>
+    {
+        if (_list?.Key != outage.List)
+        {
+            return;
+        }
+
+        if (outage.IsOut)
+        {
+            Message.Show(T("Die TSE ist nicht erreichbar. Du darfst weiterverkaufen; die Belege sagen es.", "The security device (TSE) cannot be reached. You may go on selling; the receipts say so."), InfoSeverity.Warning);
+        }
+        else
+        {
+            Message.Show(T("Die TSE ist wieder erreichbar.", "The security device (TSE) can be reached again."), InfoSeverity.Success);
+        }
+    });
 
     private void OnSettingsChanged(object? sender, AppSettings settings) => PostRefresh();
 

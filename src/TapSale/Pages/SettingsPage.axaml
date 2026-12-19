@@ -91,6 +91,9 @@
                   <ComboBoxItem Content="{mat:T 'Rolle, 58 mm breit', 'Roll, 58 mm wide'}" />
                 </ComboBox>
               </mat:MatSettingRow>
+              <mat:MatSettingRow Title="{mat:T 'Nach jedem Verkauf zeigen', 'Show after every sale'}" Description="{mat:T 'Der Beleg öffnet sich an der Kasse. An Verkaufslisten mit TSE ist das von selbst so: Dort gehört zu jedem Verkauf ein Beleg.', 'The receipt opens at the till. At sale lists with a security device (TSE) it does by itself: there every sale needs a receipt.'}">
+                <ToggleSwitch x:Name="ShowEverySwitch" OnContent="" OffContent="" AutomationProperties.Name="{mat:T 'Nach jedem Verkauf zeigen', 'Show after every sale'}" />
+              </mat:MatSettingRow>
               <mat:MatSettingRow Title="{mat:T 'Nach jedem Verkauf drucken', 'Print after every sale'}" BorderThickness="0" Description="{mat:T 'Der Beleg kommt von selbst. Aus: Du druckst ihn an der Kasse mit einem Knopf, wenn ihn jemand möchte.', 'The receipt comes by itself. Off: you print it at the till with a button when somebody wants one.'}">
                 <ToggleSwitch x:Name="PrintEverySwitch" OnContent="" OffContent="" AutomationProperties.Name="{mat:T 'Nach jedem Verkauf drucken', 'Print after every sale'}" />
               </mat:MatSettingRow>

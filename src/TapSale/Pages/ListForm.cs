@@ -35,6 +35,9 @@ internal sealed class ListForm : UserControl
     private readonly MatFormField _connectionField;
     private readonly ComboBox _currency = new() { MinWidth = 320, HorizontalAlignment = HorizontalAlignment.Left, IsTextSearchEnabled = true };
     private readonly MatFormField _currencyField;
+    private readonly StackPanel _fiscal = new() { Spacing = 8, Margin = new Thickness(0, 0, 0, 14) };
+    private readonly TextBlock _fiscalText = new() { TextWrapping = Avalonia.Media.TextWrapping.Wrap };
+    private readonly Button _fiscalOpen = Ui.Button("external", T("Im Browser öffnen", "Open in the browser"));
     private readonly ChoiceCards _mode = new(T("Kategorien an der Kasse", "Categories at the till"),
     [
         new CardChoice("filter", "filter", T("Filter", "Filter"), T("Alle Produkte auf einmal, die Kategorien als Knöpfe darüber.", "All products at once, the categories as buttons above them.")),
@@ -72,6 +75,17 @@ internal sealed class ListForm : UserControl
         AutomationProperties.SetName(_currency, T("Währung", "Currency"));
         _currencyField = _fields.Add(nameof(SaleList.Currency), T("Währung", "Currency"), _currency, "", _generalTab);
         _currency.SelectionChanged += (_, _) => _wanted = _isFilling ? _wanted : ChosenCurrency ?? _wanted;
+        _fiscal.Children.Add(FormFields.Section(T("TSE und Finanzamt", "TSE and tax office")));
+        _fiscal.Children.Add(_fiscalText.Themed("MatText.Muted"));
+        _fiscalOpen.HorizontalAlignment = HorizontalAlignment.Left;
+        _fiscalOpen.Click += (_, _) =>
+        {
+            if (_key is { } key && ListService.Find(key) is { } entry)
+            {
+                Ui.OpenExternal(ConnectionService.FiscalPageOf(entry.Connection));
+            }
+        };
+        _fiscal.Children.Add(_fiscalOpen);
         _save.Click += (_, _) => Save();
         _back.Click += (_, _) => Ui.MainOf(this)?.GoBack();
         _delete.Click += async (_, _) =>
@@ -92,6 +106,7 @@ internal sealed class ListForm : UserControl
                 _connectionField,
                 _currencyField,
                 _fields.Add(nameof(SaleList.CategoryDisplayMode), T("Kategorien an der Kasse", "Categories at the till"), _mode, tab: _generalTab),
+                _fiscal,
             },
         }, 860);
 
@@ -225,6 +240,18 @@ internal sealed class ListForm : UserControl
 
     internal DataTable<Category> CategoryTable => _categories;
 
+    /// <summary>What the form says about the security device; empty: nothing (tests).</summary>
+    internal string FiscalNote => _fiscal.IsVisible ? _fiscalText.Text ?? "" : "";
+
+    /// <summary>For the pictures.</summary>
+    internal void ScrollToFiscal()
+    {
+        UpdateLayout();
+        _fiscal.BringIntoView();
+    }
+
+    internal Button FiscalButton => _fiscalOpen;
+
     internal MembersPanel Members => _members;
 
     internal TabControl Tabs => _tabs;
@@ -284,6 +311,7 @@ internal sealed class ListForm : UserControl
         _isFilling = false;
         _currency.IsEnabled = _choices.Count > 1 && (_key is not { } known || ListService.Find(known)?.CanEdit == true);
         _currencyField.Hint = !canChoose ? T("Dieser Server kennt nur Euro. Für andere Währungen braucht er ein Update.", "This server only knows the euro. It needs an update for other currencies.")
+            : _key is { } fiscal && ListService.Find(fiscal)?.IsFiscal == true ? T("Mit TSE geht nur der Euro.", "With the TSE only the euro is possible.")
             : _choices.Count > 1 ? T("Aller Preise und Verkäufe dieser Liste. Nach dem ersten Verkauf bleibt sie.", "Of every price and sale of this list. It stays once something was sold.")
             : T("Sie bleibt, weil hier schon verkauft oder gezählt wurde. Eine andere Währung braucht eine eigene Liste.", "It stays, because something was sold or counted here. Another currency needs a list of its own.");
     }
@@ -307,6 +335,12 @@ internal sealed class ListForm : UserControl
             : $"{ConnectionService.NameOf(entry.Connection)} · {DomainTexts.Role(entry.List.Role, MatLanguage.Code)}{(entry.List.IsActive ? "" : $" · {T("archiviert", "archived")}")}";
         _productsTab.IsEnabled = _categoriesTab.IsEnabled = _receiptTab.IsEnabled = _shareTab.IsEnabled = entry is not null;
         _name.IsEnabled = _mode.IsEnabled = _save.IsEnabled = canEdit;
+        _fiscal.IsVisible = entry is not null && (entry.IsFiscal || (entry.IsOwner && entry.Connection.Can("tse") && entry.List.Currency == FiscalRules.Currency));
+        _fiscalOpen.IsVisible = entry?.IsOwner == true;
+        _fiscalText.Text = entry is not { IsFiscal: true }
+            ? T("Für Einnahmen in Deutschland, die für die Steuer aufgezeichnet werden, kann die Liste eine zertifizierte TSE nutzen. Eingerichtet wird sie im Browser.", "For takings in Germany that have to be recorded for tax, the list can use a certified security device (TSE). It is set up in the browser.")
+            : entry.IsOwner ? T("Mit TSE: Jeder Verkauf dieser Liste wird signiert. Kassen, Abschlüsse und der Export fürs Finanzamt stehen im Browser.", "With TSE: every sale of this list is signed. Tills, closings and the export for the tax office are in the browser.")
+            : T("Mit TSE: Jeder Verkauf dieser Liste wird von der TSE des Eigentümers signiert.", "With TSE: every sale of this list is signed by the security device of its owner.");
         var canReceipt = entry?.Connection.CanReceipt != false;
         _header.IsEnabled = _footer.IsEnabled = canEdit && canReceipt;
         _receiptNote.Text = canReceipt

@@ -18,7 +18,7 @@ public static class SampleData
         var now = Moments.Clean(AppClock.UtcNow);
         var anna = new PersonName { Id = "p-anna", Name = "Anna Berger" };
         var ben = new PersonName { Id = "p-ben", Name = "Ben Koch" };
-        string[] features = ["share", "images", "wait", "currency", "tax", "barcode", "receipt"];
+        string[] features = ["share", "images", "wait", "currency", "tax", "barcode", "receipt", "tse"];
         var cloud = new Connection
         {
             Id = Id(1), Kind = ConnectionKind.MatCloud, ServerUrl = Connection.DefaultCloudUrl, PersonId = anna.Id, PersonName = anna.Name, Email = "anna@example.com",
@@ -51,6 +51,27 @@ public static class SampleData
         var key = new ListKey(cloud.Id, fair.Id);
         ListService.Open(key);
         return new Sample(cloud, server, local, key, new ListKey(server.Id, club.Id), new ListKey(local.Id, market.Id));
+    }
+
+    /// <summary>Who sells at a list with a security device (TSE), for the pictures: one for tests, so nobody takes the picture of a receipt for one.</summary>
+    public static FiscalSeller Seller { get; } = new() { Name = "Musikverein Harmonie e. V.", Street = "Am Festplatz 1", PostalCode = "12345", City = "Musterstadt", TaxNumber = "12/345/67890", IsTest = true };
+
+    /// <summary>A sale as the security device signed it; the signature is made up.</summary>
+    public static Sale Signed(Sale sale)
+    {
+        const string till = "TAPSALE-7C41D0E2A95B";
+        var (start, end) = (sale.SoldAt.AddSeconds(-34), sale.SoldAt);
+        var signature = Convert.ToBase64String([.. Enumerable.Range(0, 96).Select(index => (byte)((index * 73) + 41))]);
+        var key = Convert.ToBase64String([.. Enumerable.Range(0, 91).Select(index => (byte)((index * 151) + 7))]);
+        var data = FiscalRules.ProcessData(FiscalRules.Sale, FiscalRules.Amounts(sale.Lines.Select(line => (line.TaxRate, line.TotalCents))), sale.TotalCents);
+        return sale with
+        {
+            Fiscal = new FiscalStamp
+            {
+                Till = till, Number = 128, Device = "5f2d9c0b7a1e4836c0d4e1f7a2b98c3d6e5f40718293a4b5c6d7e8f90a1b2c3d", Transaction = 341, Counter = 702, Start = start, End = end, Signature = signature, IsTest = true,
+                Code = FiscalRules.Code(till, data, 341, 702, start, end, "ecdsa-plain-SHA256", "unixTime", signature, key),
+            },
+        };
     }
 
     private static SaleList Fair(PersonName owner, DateTimeOffset now)

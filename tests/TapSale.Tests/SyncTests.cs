@@ -331,7 +331,7 @@ public sealed class SyncTests : IDisposable
         foreach (var call in new[]
                  {
                      "^PUT lists/[^/]+$", "^PUT lists/[^/]+/categories/", "^PUT lists/[^/]+/products/[^/]+$", "^PUT lists/[^/]+/order", "^PUT lists/[^/]+/products/[^/]+/image", "^PUT shifts/",
-                     "^POST sales$", "^POST sales/[^/]+/cancel", "^POST shifts/[^/]+/close", "^DELETE lists/[^/]+/products/[^/]+/image", "^DELETE lists/[^/]+/products/[^/]+$",
+                     "^POST sales$", "^POST sales/[^/]+/cancel", "^POST shifts/[^/]+/close", "^POST tse/[^/]+/abort", "^DELETE lists/[^/]+/products/[^/]+/image", "^DELETE lists/[^/]+/products/[^/]+$",
                      "^DELETE lists/[^/]+/categories/", "^DELETE lists/[^/]+$",
                  })
         {
@@ -364,6 +364,7 @@ public sealed class SyncTests : IDisposable
         TestData.Sell(fest.Key, (fest.Beer, 2));
         SaleService.Cancel(fest.Key, sale.Id);
         ShiftService.Close(connection.Id, shift.Id, "107");
+        TapSaleStore.Write(store => ListService.Enqueue(store, connection, OutboxKind.OrderAbort, fest.Key.ListId, Guid.NewGuid(), new FiscalAbortInput { ListId = fest.Key.ListId, TillId = SettingsService.TillId }));
         ListService.RemoveImage(fest.Key, fest.Beer.Id);
         ListService.DeleteProduct(fest.Key, fest.DepositReturn.Id);
         ListService.DeleteCategory(fest.Key, fest.Drinks.Id);

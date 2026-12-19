@@ -29,6 +29,9 @@ public static class ConnectionService
     public static Connection Get(Guid id) => Find(id) ?? throw Unknown();
 
     /// <summary>The name of a connection as the windows show it: "Dieser Computer", "MatCloud", the host of the server.</summary>
+    /// <summary>Where the owner of a list sets up its security device (TSE): the page of the host, in the browser.</summary>
+    public static string FiscalPageOf(Connection connection) => connection.ServerUrl.TrimEnd('/') + (connection.Kind == ConnectionKind.MatCloud ? "/TapSale/Tse" : "/Tse");
+
     public static string NameOf(Connection connection) => connection.Kind switch
     {
         ConnectionKind.Local => T("Dieser Computer", "This computer"),

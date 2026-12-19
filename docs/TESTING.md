@@ -20,5 +20,7 @@ They need the two accounts of that document and play several computers of both p
 
 7. A list in won and one in francs, the server's word about the currency.
 8. Tax rates, barcodes and the texts of a receipt: set, taken away, read by a fresh computer, moved with every version.
+9. With `TAPSALE_LIVE_TSE=1`, when the server speaks to the imitated security device (TapSale `tests/FakeTse`): setting it up, an order begun, sold, given up, sold without an
+   answer, cancelled, and the cash of the shift. The list is deleted, its records for the tax office stay: they go with the account.
 
 The lists are called `Live-…` and are deleted at the end, with their sales; a run that broke off leaves one behind.

@@ -111,7 +111,7 @@ internal sealed class OutboxSender(Guid connectionId, AppApiClient client)
         SalesAnswer answer;
         try
         {
-            answer = await client.PostSalesAsync(new SalesInput { Sales = [.. sales.Select(item => InputOf(item.Sale))] }, ct);
+            answer = await client.PostSalesAsync(new SalesInput { SentAt = Moments.Clean(AppClock.UtcNow), Sales = [.. sales.Select(item => InputOf(item.Sale))] }, ct);
         }
         catch (ApiException exception) when (MayBeRefusal(exception))
         {
@@ -139,9 +139,15 @@ internal sealed class OutboxSender(Guid connectionId, AppApiClient client)
                 else
                 {
                     store.RemoveOutbox(call.Sequence);
+                    if ((sale.Fiscal ?? result.Fiscal) is not null && store.FindSale(connectionId, sale.Id) is { } here)
+                    {
+                        // what the security device said, or that the list has none (any more)
+                        store.SaveSale(connectionId, here with { Fiscal = result.Fiscal });
+                    }
                 }
             }
         });
+        results.Keys.ToList().ForEach(FiscalTill.Answered);
         DataEvents.Raise(DataChange.Sales);
         if (refused > 0)
         {
@@ -183,6 +189,10 @@ internal sealed class OutboxSender(Guid connectionId, AppApiClient client)
         TotalCents = sale.TotalCents,
         TenderedCents = sale.TotalCents <= 0 ? null : sale.TenderedCents,
         Lines = [.. sale.Lines.Select(line => new SaleLineInput { ProductId = line.ProductId, VersionId = line.VersionId, Quantity = line.Quantity })],
+        // at a list with a security device: the stamp of this computer says when the order began, and that the receipt went out without a signature
+        TillId = sale.Fiscal is null ? null : SettingsService.TillId,
+        StartedAt = sale.Fiscal?.Start,
+        TseError = sale.Fiscal?.Error is { } error && error != FiscalTill.Waiting ? error : null,
     };
 
     // ---- Every other call ------------------------------------------------------------------------------------------
@@ -210,7 +220,7 @@ internal sealed class OutboxSender(Guid connectionId, AppApiClient client)
             {
                 Log.Warning($"Sync {connectionId}: {call.Kind} refused ({exception.Code}): {exception.Message}");
                 TapSaleStore.Write(store => Drop(store, call, exception));
-                DataEvents.Raise(DataChange.Refused);
+                DataEvents.Raise(call.Kind == OutboxKind.OrderAbort ? DataChange.Sales : DataChange.Refused);
             }
         }
 
@@ -251,21 +261,21 @@ internal sealed class OutboxSender(Guid connectionId, AppApiClient client)
             case OutboxKind.ShiftOpen:
             {
                 var shift = Body<Shift>(call);
-                var answer = await client.PutShiftAsync(shift.Id, new ShiftInput { ListId = shift.ListId, OpeningCents = shift.OpeningCents, OpenedAt = shift.OpenedAt }, ct);
+                var answer = await client.PutShiftAsync(shift.Id, new ShiftInput { ListId = shift.ListId, OpeningCents = shift.OpeningCents, OpenedAt = shift.OpenedAt, TillId = TillAt(shift.ListId), SentAt = Moments.Clean(AppClock.UtcNow) }, ct);
                 return store => TakeShift(store, connectionId, answer);
             }
 
             case OutboxKind.ShiftClose:
             {
                 var shift = Body<Shift>(call);
-                var answer = await client.CloseShiftAsync(shift.Id, new ShiftCloseInput { CountedCents = shift.CountedCents ?? 0, Name = shift.Name, ClosedAt = shift.ClosedAt }, ct);
+                var answer = await client.CloseShiftAsync(shift.Id, new ShiftCloseInput { CountedCents = shift.CountedCents ?? 0, Name = shift.Name, ClosedAt = shift.ClosedAt, TillId = TillAt(shift.ListId), SentAt = Moments.Clean(AppClock.UtcNow) }, ct);
                 return store => TakeShift(store, connectionId, answer);
             }
 
             case OutboxKind.Cancel:
             {
                 var cancellation = SaleOf(call);
-                var answer = await client.CancelSaleAsync(cancellation.OriginalId ?? Guid.Empty, new CancelInput { Id = cancellation.Id, CancelledAt = cancellation.SoldAt }, ct);
+                var answer = await client.CancelSaleAsync(cancellation.OriginalId ?? Guid.Empty, new CancelInput { Id = cancellation.Id, CancelledAt = cancellation.SoldAt, TillId = TillAt(cancellation.ListId), SentAt = Moments.Clean(AppClock.UtcNow) }, ct);
                 return store =>
                 {
                     if (store.FindList(new ListKey(connectionId, answer.ListId)) is not null)
@@ -275,10 +285,17 @@ internal sealed class OutboxSender(Guid connectionId, AppApiClient client)
                 };
             }
 
+            case OutboxKind.OrderAbort:
+                await client.AbortOrderAsync(call.RecordId, Body<FiscalAbortInput>(call) with { SentAt = Moments.Clean(AppClock.UtcNow) }, ct);
+                return null;
+
             default:
                 throw new ApiException(ApiFailure.Refused, $"Unknown call {call.Kind}", code: "invalid");
         }
     }
+
+    /// <summary>This till, for a list with a security device.</summary>
+    private Guid? TillAt(Guid list) => TapSaleStore.Read(store => store.FindList(new ListKey(connectionId, list)))?.Fiscal is null ? null : SettingsService.TillId;
 
     private async Task<Action<StoreSession>?> SendImageAsync(OutboxEntry call, CancellationToken ct)
     {
@@ -309,6 +326,11 @@ internal sealed class OutboxSender(Guid connectionId, AppApiClient client)
     private void Drop(StoreSession store, OutboxEntry call, ApiException exception)
     {
         store.RemoveOutbox(call.Sequence);
+        if (call.Kind == OutboxKind.OrderAbort)
+        {
+            return; // nothing was sold: the host ends the order by itself
+        }
+
         var message = exception.Message;
         switch (call.Kind)
         {

@@ -119,7 +119,84 @@ internal sealed class FakeTapSale(string url, ConnectionKind kind = ConnectionKi
     /// <summary>An older server without the device sign-in.</summary>
     public bool HasNoSignIn { get; set; }
 
-    public List<string> Features { get; } = ["share", "images", "wait", "currency", "tax", "barcode", "receipt"];
+    public List<string> Features { get; } = ["share", "images", "wait", "currency", "tax", "barcode", "receipt", "tse"];
+
+    // ---- The security device (TSE) of a list ------------------------------------------------------------------------
+
+    /// <summary>The host is there, the device is not: what is sold is recorded without a signature.</summary>
+    public bool IsDeviceAway { get; set; }
+
+    /// <summary>So long the host takes for an answer to POST sales.</summary>
+    public TimeSpan SalesTime { get; set; }
+
+    /// <summary>The orders the device knows, with the one that was given up (its lines) or sold (null).</summary>
+    public Dictionary<Guid, IReadOnlyList<SaleLineInput>?> Orders { get; } = [];
+
+    /// <summary>The bodies of sales, cancellations and shifts as they came.</summary>
+    public List<object> Bodies { get; } = [];
+
+    private readonly Dictionary<Guid, int> _receipts = [];
+    private long _transactions;
+
+    /// <summary>The owner switches the device on in the browser (null: off).</summary>
+    public void Protect(Guid list, FiscalSeller? seller)
+    {
+        lock (_gate)
+        {
+            _lists[list].List = _lists[list].List with { Fiscal = seller };
+            Touch(_lists[list]);
+        }
+    }
+
+    public static FiscalSeller Club { get; } = new() { Name = "TSV Musterstadt e. V.", Street = "Am Sportplatz 1", PostalCode = "12345", City = "Musterstadt", TaxNumber = "12/345/67890", ExemptNote = "Steuerfrei nach § 19 UStG", IsTest = true };
+
+    private FiscalStamp? Sign(ListData data, Guid? till, Guid id, string? error, DateTimeOffset at)
+    {
+        if (data.List.Fiscal is null)
+        {
+            return null;
+        }
+
+        var problem = error ?? (IsDeviceAway ? "Keine Verbindung zur TSE" : null);
+        var serial = $"TAPSALE-{(till ?? Guid.Empty).ToString("N")[..12].ToUpperInvariant()}";
+        var number = _receipts[till ?? Guid.Empty] = _receipts.GetValueOrDefault(till ?? Guid.Empty) + 1;
+        Orders[id] = null;
+        var stamp = new FiscalStamp { Till = serial, Number = number, Device = new string('a', 64), Start = at, End = at, IsTest = true, Error = problem };
+        if (problem is null)
+        {
+            var transaction = ++_transactions;
+            stamp = stamp with { Transaction = transaction, Counter = transaction * 2, Signature = Convert.ToBase64String(new byte[96]) };
+            stamp.Code = FiscalRules.Code(serial, "Beleg^0.00_0.00_0.00_0.00_0.00^", transaction, transaction * 2, at, at, "ecdsa-plain-SHA256", "unixTime", stamp.Signature!, new string('K', 124));
+        }
+
+        return stamp;
+    }
+
+    private HttpResponseMessage Order(Person person, Guid id, string what, byte[] body)
+    {
+        var (list, till) = what == "start" ? Read<FiscalStartInput>(body) is var start ? (start.ListId, start.TillId) : default : Read<FiscalAbortInput>(body) is var abort ? (abort.ListId, abort.TillId) : default;
+        if (!_lists.TryGetValue(list, out var data) || RoleOf(data, person) is null)
+        {
+            return NotFound();
+        }
+
+        if (data.List.Fiscal is null)
+        {
+            return Error(HttpStatusCode.Conflict, "no_tse", "Diese Verkaufsliste hat keine TSE.");
+        }
+
+        if (what == "abort")
+        {
+            var input = Read<FiscalAbortInput>(body);
+            Bodies.Add(input);
+            var stamp = Sign(data, till, id, null, input.EndedAt);
+            Orders[id] = input.Lines;
+            return Ok(new FiscalAnswer { Id = id, Fiscal = stamp });
+        }
+
+        Orders[id] = [];
+        return Ok(new FiscalAnswer { Id = id, Fiscal = new FiscalStamp { Till = $"TAPSALE-{till.ToString("N")[..12].ToUpperInvariant()}", IsTest = true, Transaction = IsDeviceAway ? null : 99, Error = IsDeviceAway ? "Keine Verbindung zur TSE" : null } });
+    }
 
     public TimeSpan WaitTime { get; set; } = TimeSpan.FromMilliseconds(150);
 
@@ -367,6 +444,11 @@ internal sealed class FakeTapSale(string url, ConnectionKind kind = ConnectionKi
         }
 
         HttpResponseMessage answer;
+        if (path == "sales" && SalesTime > TimeSpan.Zero)
+        {
+            await Task.Delay(SalesTime, cancellationToken);
+        }
+
         lock (_gate)
         {
             answer = Answer(request, path, body, person);
@@ -411,6 +493,8 @@ internal sealed class FakeTapSale(string url, ConnectionKind kind = ConnectionKi
                 return Guid.TryParse(parts[1], out var image) && _images.TryGetValue(image, out var picture) && RoleOf(_lists[picture.List], person) is not null
                     ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(picture.Bytes) }
                     : NotFound();
+            case "tse" when parts.Length == 3:
+                return Order(person, Guid.Parse(parts[1]), parts[2], body);
             case "sales" when parts.Length == 1:
                 return PostSales(person, Read<SalesInput>(body));
             case "sales":
@@ -682,6 +766,7 @@ internal sealed class FakeTapSale(string url, ConnectionKind kind = ConnectionKi
         }
 
         Batches.Add(input.Sales.Count);
+        Bodies.Add(input);
         return Ok(new SalesAnswer { Results = [.. input.Sales.Select(sale => Take(person, sale, "Kasse"))] });
     }
 
@@ -695,7 +780,7 @@ internal sealed class FakeTapSale(string url, ConnectionKind kind = ConnectionKi
 
         if (data.Sales.FirstOrDefault(sale => sale.Id == input.Id) is { } known)
         {
-            return known.Seller.Id == person.Id ? new SaleResult { Id = input.Id, State = SaleState.Duplicate } : Refused(SaleErrors.IdTaken);
+            return known.Seller.Id == person.Id ? new SaleResult { Id = input.Id, State = SaleState.Duplicate, Fiscal = known.Fiscal } : Refused(SaleErrors.IdTaken);
         }
 
         var computed = SaleRules.Compute(input, version => data.Versions.GetValueOrDefault(version), DateTimeOffset.UtcNow);
@@ -722,9 +807,10 @@ internal sealed class FakeTapSale(string url, ConnectionKind kind = ConnectionKi
             TenderedCents = computed.TenderedCents,
             ChangeCents = computed.ChangeCents,
             Lines = [.. computed.Lines],
+            Fiscal = Sign(data, input.TillId, input.Id, input.TseError, input.SoldAt),
             Revision = Touch(data),
         });
-        return new SaleResult { Id = input.Id, State = SaleState.Accepted };
+        return new SaleResult { Id = input.Id, State = SaleState.Accepted, Fiscal = data.Sales[^1].Fiscal };
     }
 
     private HttpResponseMessage Cancel(Person person, Guid id, CancelInput input)
@@ -748,6 +834,8 @@ internal sealed class FakeTapSale(string url, ConnectionKind kind = ConnectionKi
 
         var shift = SaleRules.ShiftOfCancellation(data.Shifts.FirstOrDefault(existing => existing.Id == original.ShiftId), data.Shifts.FirstOrDefault(existing => existing.Seller.Id == person.Id && existing.ClosedAt is null));
         var cancellation = SaleRules.Cancel(original, input.Id, new PersonName { Id = person.Id, Name = person.Name }, "Kasse", shift, input.CancelledAt ?? DateTimeOffset.UtcNow);
+        Bodies.Add(input);
+        cancellation.Fiscal = Sign(data, input.TillId, input.Id, null, cancellation.SoldAt);
         cancellation.Revision = Touch(data);
         data.Sales.Add(cancellation);
         return Ok(cancellation, HttpStatusCode.Created);
@@ -770,6 +858,7 @@ internal sealed class FakeTapSale(string url, ConnectionKind kind = ConnectionKi
             return Error(HttpStatusCode.Conflict, "shift_open", "Du hast hier schon eine offene Schicht.");
         }
 
+        Bodies.Add(input);
         var opened = new Shift
         {
             Id = id,
@@ -797,6 +886,7 @@ internal sealed class FakeTapSale(string url, ConnectionKind kind = ConnectionKi
             return shift.CountedCents == input.CountedCents ? Ok(shift) : Error(HttpStatusCode.Conflict, "shift_closed", "Diese Schicht ist schon geschlossen.");
         }
 
+        Bodies.Add(input);
         var closed = shift with { CountedCents = input.CountedCents, Name = input.Name, ClosedAt = input.ClosedAt ?? Moments.Clean(DateTimeOffset.UtcNow), Revision = Touch(data) };
         data.Shifts[data.Shifts.IndexOf(shift)] = closed;
         return Ok(closed);

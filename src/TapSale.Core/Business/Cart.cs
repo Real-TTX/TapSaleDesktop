@@ -20,6 +20,12 @@ public sealed class Cart
     /// <summary>Raised after every change of the order.</summary>
     public event EventHandler? Changed;
 
+    /// <summary>At a list with a security device (TSE): the order as it was begun there (<see cref="FiscalTill.Follow"/>).</summary>
+    public FiscalOrder? Order { get; internal set; }
+
+    /// <summary>What stood in the order before its last change: an order that is emptied is given up with it.</summary>
+    public IReadOnlyList<CartLine> Before { get; private set; } = [];
+
     /// <summary>The lines in the order the products were tapped first.</summary>
     public IReadOnlyList<CartLine> Lines => _lines;
 
@@ -40,6 +46,7 @@ public sealed class Cart
     /// <summary>Sets how many (0: the line goes).</summary>
     public bool SetQuantity(Product product, int quantity)
     {
+        Before = [.. _lines];
         var index = _lines.FindIndex(line => line.Product.Id == product.Id);
         if (quantity <= 0)
         {
@@ -71,9 +78,17 @@ public sealed class Cart
     {
         if (_lines.Count > 0)
         {
+            Before = [.. _lines];
             _lines.Clear();
             Changed?.Invoke(this, EventArgs.Empty);
         }
+    }
+
+    /// <summary>The order is sold: it goes, and the next product begins another one.</summary>
+    public void Sold()
+    {
+        Order = null;
+        Clear();
     }
 
     /// <summary>Takes the present state of the list into the order; returns a sentence per line that changed (empty: nothing did).</summary>
@@ -81,6 +96,7 @@ public sealed class Cart
     {
         var notes = new List<string>();
         var changed = false;
+        Before = [.. _lines];
         for (var index = _lines.Count - 1; index >= 0; index--)
         {
             var line = _lines[index];
@@ -114,12 +130,15 @@ public sealed class Cart
     }
 
     /// <summary>The order as it stands now, ready to be paid: the sale gets its id here, so confirming it twice books it once.</summary>
-    public SaleDraft Checkout(ListEntry list) => new(list.Key, list.Currency, Guid.NewGuid(), [.. _lines], TotalCents);
+    public SaleDraft Checkout(ListEntry list) => new(list.Key, list.Currency, Order?.Id ?? Guid.NewGuid(), [.. _lines], TotalCents) { StartedAt = Order?.StartedAt };
 }
 
 /// <summary>An order that is being paid. <see cref="SaleId"/> is made when the payment opens: the same draft can only become one sale.</summary>
 public sealed record SaleDraft(ListKey List, Currency Currency, Guid SaleId, IReadOnlyList<CartLine> Lines, long TotalCents)
 {
+    /// <summary>When its first product was tapped, at a list with a security device.</summary>
+    public DateTimeOffset? StartedAt { get; init; }
+
     /// <summary>More deposit comes back than is bought: the till pays out, no cash is taken.</summary>
     public bool IsPayout => TotalCents <= 0;
 }

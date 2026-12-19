@@ -16,6 +16,9 @@ public enum OutboxKind
     ShiftClose = 10,
     Sale = 11,
     Cancel = 12,
+
+    /// <summary>An order that was begun at a security device (TSE) and given up.</summary>
+    OrderAbort = 13,
 }
 
 /// <summary>

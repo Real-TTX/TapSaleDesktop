@@ -320,6 +320,76 @@ public sealed class LiveTests : IDisposable
         Assert.Equal((0, 0), (TestData.Pending(admin), RefusedService.Count));
     }
 
+    /// <summary>A server whose security device is TapSale's tests/FakeTse (TapSale docs/TESTING.md): <c>TAPSALE_LIVE_TSE=1</c> says so.</summary>
+    [LiveFact]
+    public async Task A_list_with_a_security_device()
+    {
+        if (Environment.GetEnvironmentVariable("TAPSALE_LIVE_TSE") != "1")
+        {
+            return;
+        }
+
+        FiscalTill.Forget();
+        var admin = await ConnectAsync(Admin, "e");
+        Assert.True(admin.Can("tse"));
+        var key = ListService.Create(admin.Id, _run + "-TSE").Key;
+        var cola = ListService.SaveProduct(key, null, new ProductInput("Cola", "2,50", ProductKind.Product, null, "#167D6D", "drink", true, "19"));
+        await TestData.Sync(admin);
+        using (var browser = new Browser())
+        {
+            await browser.SignInAsync(Admin);
+            await browser.SubmitAsync("/Tse", "/Tse?handler=Business", new() { ["Name"] = "TSV Musterstadt e. V.", ["Street"] = "Am Sportplatz 1", ["PostalCode"] = "12345", ["City"] = "Musterstadt", ["TaxNumber"] = "12/345/67890", ["ExemptNote"] = "Steuerfrei nach § 19 UStG" });
+            await browser.SubmitAsync("/Tse", "/Tse?handler=Key", new() { ["ApiKey"] = "test_key", ["ApiSecret"] = "test_secret" });
+            await browser.SubmitAsync("/Tse", "/Tse?handler=Device", []);
+            await browser.SubmitAsync("/Tse", "/Tse?handler=Use", new() { ["ListId"] = key.ListId.ToString(), ["On"] = "true" });
+        }
+
+        await TestData.Sync(admin);
+        Assert.Equal("TSV Musterstadt e. V.", ListService.Get(key).List.Fiscal?.Name);
+
+        var cart = new Cart();
+        cart.Changed += (_, _) => FiscalTill.Follow(ListService.Get(key), cart);
+        async Task<Sale> SellAsync()
+        {
+            cart.SetQuantity(cola, 2);
+            await FiscalTill.LastStart;
+            var sale = SaleService.Complete(cart.Checkout(ListService.Get(key)), 500);
+            cart.Sold();
+            var signed = FiscalTill.SignedAsync(key, sale);
+            await TestData.Sync(admin);
+            return await signed;
+        }
+
+        var shift = ShiftService.Open(key, "20").Shift;
+        var first = await SellAsync();
+        Assert.True(first.Fiscal!.IsSigned(), first.Fiscal.Error);
+        Assert.Contains(";Beleg^5.00_0.00_0.00_0.00_0.00^5.00:Bar;", first.Fiscal.Code);
+        Assert.Contains("TESTBETRIEB", SaleService.ReceiptText(key, first));
+
+        // given up, sold alone, cancelled, counted: every one is taken
+        cart.Add(cola);
+        await FiscalTill.LastStart;
+        cart.Clear();
+        FiscalTill.Patience = TimeSpan.Zero;
+        cart.SetQuantity(cola, 1);
+        await FiscalTill.LastStart;
+        var draft = cart.Checkout(ListService.Get(key));
+        var alone = await FiscalTill.SignedAsync(key, SaleService.Complete(draft, 250));
+        cart.Sold();
+        Assert.Equal(FiscalTill.Alone, alone.Fiscal!.Error);
+        SaleService.Cancel(key, first.Id);
+        ShiftService.Close(admin.Id, shift.Id, "22,50");
+        await TestData.Sync(admin);
+        Assert.Equal((0, 0), (TestData.Pending(admin), RefusedService.Count));
+        var stamps = SaleService.History(key, new SaleFilter()).OrderBy(row => row.Sale.Fiscal!.Number).Select(row => row.Sale.Fiscal!).ToList();
+        Assert.Equal([null, FiscalTill.Alone, null], stamps.Select(stamp => stamp.Error));
+        Assert.Single(stamps.Select(stamp => stamp.Till).Distinct());
+        ListService.Delete(key, _run + "-TSE");
+        await TestData.Sync(admin);
+        Assert.Equal((0, 0), (TestData.Pending(admin), RefusedService.Count));
+        FiscalTill.Forget();
+    }
+
     /// <summary>The sign-in as the window does it; a browser over HTTP is the person who confirms the code.</summary>
     private async Task<Connection> ConnectAsync(string email, string computer)
     {
@@ -378,7 +448,7 @@ public sealed class LiveTests : IDisposable
 
         public Task AllowAsync(string code) => SubmitAsync($"/Account/Apps/Link?code={code}", $"/Account/Apps/Link?code={code}&handler=Allow", new() { ["Code"] = code });
 
-        private async Task SubmitAsync(string page, string target, Dictionary<string, string> fields)
+        public async Task SubmitAsync(string page, string target, Dictionary<string, string> fields)
         {
             var html = await _http.GetStringAsync(page);
             fields["__RequestVerificationToken"] = Regex.Match(html, "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value;

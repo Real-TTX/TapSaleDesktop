@@ -19,6 +19,9 @@ public static class SettingsService
     /// <summary>The name of this till: the setting, else the name of this computer. The sales of this computer carry it.</summary>
     public static string DeviceName => Get().DeviceName is { Length: > 0 } name ? name : AppInfo.MachineName;
 
+    /// <summary>The id this till has at a security device (TSE), made when it is asked for first.</summary>
+    public static Guid TillId => Get().TillId is var known && known != Guid.Empty ? known : Save(latest => latest.TillId != Guid.Empty ? latest : latest with { TillId = Guid.NewGuid() }).TillId;
+
     /// <summary>Changes general settings; what the app remembers by itself is <see cref="Remember"/>.</summary>
     public static AppSettings Update(Func<AppSettings, AppSettings> change)
     {
@@ -38,6 +41,7 @@ public static class SettingsService
         AccessPolicy.EnsureConfigurationEditable();
         return Save(latest => new AppSettings
         {
+            TillId = latest.TillId,
             CurrentConnection = latest.CurrentConnection,
             CurrentList = latest.CurrentList,
             WindowWidth = latest.WindowWidth,

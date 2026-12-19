@@ -22,7 +22,16 @@ internal sealed class OverlayHost : Panel
         _dim.Use(Border.BackgroundProperty, "Mat.Overlay");
         _dim.PointerPressed += (_, e) =>
         {
-            if (e.Source == _dim)
+            if (e.Source != _dim)
+            {
+                return;
+            }
+
+            if (Dialog is OverlayDialog dialog)
+            {
+                dialog.RequestClose(); // the page decides: a sale that is being signed is not left
+            }
+            else
             {
                 Close();
             }
@@ -122,5 +131,5 @@ internal abstract class OverlayDialog : Border
     {
     }
 
-    protected void RequestClose() => CloseRequested?.Invoke(this, EventArgs.Empty);
+    internal void RequestClose() => CloseRequested?.Invoke(this, EventArgs.Empty);
 }

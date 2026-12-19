@@ -51,6 +51,12 @@ public sealed record AppSettings
     /// <summary>A receipt comes out after every sale by itself.</summary>
     public bool PrintEveryReceipt { get; init; }
 
+    /// <summary>The receipt opens after every sale; null: nobody chose, then at lists with a security device (<see cref="ShowsReceiptOf"/>).</summary>
+    public bool? ShowEveryReceipt { get; init; }
+
+    /// <summary>Whether the receipt opens after a sale of this list: with a security device it has to be handed out (§ 146a (2) AO).</summary>
+    public bool ShowsReceiptOf(ListEntry list) => ShowEveryReceipt ?? list.IsFiscal;
+
     // ---- Updates --------------------------------------------------------------------------------------------------
 
     public bool CheckForUpdates { get; init; } = true;
@@ -66,6 +72,9 @@ public sealed record AppSettings
     public bool MinimizeToTray { get; init; } = true;
 
     // ---- Remembered -----------------------------------------------------------------------------------------------
+
+    /// <summary>Which till this is, for lists with a security device (TSE): made once, also when the settings are reset. Empty: not needed yet.</summary>
+    public Guid TillId { get; init; }
 
     /// <summary>The list open on this computer: its connection and its id.</summary>
     public Guid CurrentConnection { get; init; }

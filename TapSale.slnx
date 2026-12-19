@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/TapSale.Core/TapSale.Core.csproj" />
+    <Project Path="src/TapSale/TapSale.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/TapSale.Tests/TapSale.Tests.csproj" />
+    <Project Path="tests/TapSale.UiTests/TapSale.UiTests.csproj" />
+  </Folder>
+</Solution>

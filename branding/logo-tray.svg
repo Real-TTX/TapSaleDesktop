@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <!-- TapSale in one colour without the tile: the till of the icon with its display and its keys cut out, the receipt with two lines behind it.
+       For the menu bar of macOS (a template image, the system colours it). -->
+  <defs>
+    <mask id="cut">
+      <rect width="256" height="256" fill="#fff"/>
+      <rect x="62" y="116" width="132" height="34" rx="10" fill="#000"/>
+      <rect x="58" y="168" width="38" height="20" rx="8" fill="#000"/>
+      <rect x="58" y="202" width="38" height="20" rx="8" fill="#000"/>
+      <circle cx="160" cy="194" r="27" fill="#000"/>
+    </mask>
+    <mask id="lines">
+      <rect width="256" height="256" fill="#fff"/>
+      <rect x="98" y="34" width="60" height="12" rx="6" fill="#000"/>
+      <rect x="98" y="58" width="40" height="12" rx="6" fill="#000"/>
+    </mask>
+  </defs>
+  <path d="M76 82V24Q76 10 90 10H166Q180 10 180 24V82Z" fill="#000" mask="url(#lines)"/>
+  <path d="M44 92H212Q228 92 231 108L246 226Q248 246 228 246H28Q8 246 10 226L25 108Q28 92 44 92Z" fill="#000" mask="url(#cut)"/>
+  <circle cx="160" cy="194" r="12" fill="#000"/>
+</svg>

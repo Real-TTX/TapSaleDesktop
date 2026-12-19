@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="200" viewBox="0 0 640 200">
+  <!-- TapSale full logo: the app icon of the icon system (Matthix.Apps tools/icon-system, TapSale) + word mark ("Tap" ink, "Sale" accent #167D6D). -->
+  <g transform="scale(0.78125)">
+  <defs>
+  <linearGradient id="tile" x1="0" y1="0" x2="0.55" y2="1">
+  <stop offset="0" stop-color="#59A791"/>
+  <stop offset="1" stop-color="#076A5C"/>
+  </linearGradient>
+  <linearGradient id="paper" x1="0" y1="0" x2="0" y2="1">
+  <stop offset="0" stop-color="#FFFFFF"/>
+  <stop offset="1" stop-color="#E5F4F0"/>
+  </linearGradient>
+  <filter id="lift" x="-25%" y="-25%" width="150%" height="160%">
+  <feDropShadow dx="0" dy="6" stdDeviation="7" flood-color="#012922" flood-opacity="0.4"/>
+  </filter>
+  </defs>
+  <rect x="16" y="16" width="224" height="224" rx="52" fill="url(#tile)"/>
+  <rect x="96" y="46" width="64" height="62" rx="10" fill="#FFFFFF" fill-opacity="0.4"/>
+  <path d="M72 94H184Q194 94 196 104L206 188Q207 200 195 200H61Q49 200 50 188L60 104Q62 94 72 94Z" fill="url(#paper)" filter="url(#lift)"/>
+  <rect x="80" y="110" width="96" height="26" rx="9" fill="#075A4E"/>
+  <rect x="138" y="118" width="28" height="10" rx="5" fill="#FFFFFF" fill-opacity="0.72"/>
+  <rect x="80" y="150" width="24" height="16" rx="6" fill="#075A4E" fill-opacity="0.4"/>
+  <rect x="116" y="150" width="24" height="16" rx="6" fill="#075A4E" fill-opacity="0.4"/>
+  <rect x="80" y="174" width="24" height="14" rx="6" fill="#075A4E" fill-opacity="0.4"/>
+  <rect x="116" y="174" width="24" height="14" rx="6" fill="#075A4E" fill-opacity="0.4"/>
+  <circle cx="164" cy="168" r="20" fill="none" stroke="#075A4E" stroke-opacity="0.22" stroke-width="6"/>
+  <circle cx="164" cy="168" r="10" fill="#075A4E"/>
+  </g>
+  <text x="228" y="134" font-family="'SF Pro Display', 'Segoe UI Variable Display', 'Segoe UI', Inter, 'Helvetica Neue', Arial, sans-serif" font-size="104" font-weight="650" letter-spacing="-2">
+    <tspan fill="#111827">Tap</tspan><tspan fill="#167D6D">Sale</tspan>
+  </text>
+</svg>

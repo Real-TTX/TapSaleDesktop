@@ -1,0 +1,154 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:mat="using:MatDesktop"
+             xmlns:controls="using:TapSale.Controls"
+             x:Class="TapSale.Pages.SettingsPage">
+  <!-- Settings in tabs: Allgemein | Kasse | Verbindungen | Updates | Erweitert. A switch applies at once (like macOS). -->
+  <Border Background="{DynamicResource Mat.Surface}">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+      <Grid Margin="36,28,36,28">
+        <!-- every tab equally wide, at the left -->
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" MaxWidth="900" />
+        </Grid.ColumnDefinitions>
+      <StackPanel>
+        <TextBlock Text="{mat:T Einstellungen, Settings}" Theme="{StaticResource MatText.PageTitle}" />
+        <TextBlock Theme="{StaticResource MatText.Muted}" Margin="0,4,0,0" Text="{mat:T 'Die Einstellungen dieses Computers und die Orte, mit denen er verbunden ist.', 'The settings of this computer and the places it is connected to.'}" />
+        <controls:InfoBar x:Name="PolicyNote" Margin="0,14,0,0" />
+        <controls:InfoBar x:Name="PageMessage" Margin="0,14,0,0" />
+
+        <TabControl x:Name="Tabs" Margin="0,14,0,0">
+          <!-- ===== General ===== -->
+          <TabItem x:Name="GeneralTabItem" Header="{mat:T Allgemein, General}">
+            <StackPanel>
+              <mat:MatSettingRow Title="{mat:T Erscheinungsbild, Appearance}">
+                <ComboBox x:Name="ThemeChoice" MinWidth="220" AutomationProperties.Name="{mat:T Erscheinungsbild, Appearance}">
+                  <ComboBoxItem Content="{mat:T 'Wie das System', 'Like the system'}" />
+                  <ComboBoxItem Content="{mat:T Hell, Light}" />
+                  <ComboBoxItem Content="{mat:T Dunkel, Dark}" />
+                </ComboBox>
+              </mat:MatSettingRow>
+              <mat:MatLanguageRow x:Name="LanguageRow" />
+              <mat:MatSettingRow Title="{mat:T 'Bei der Anmeldung starten', 'Start at sign-in'}" Description="{mat:T 'TapSale startet im Hintergrund und sendet, was noch nicht übertragen ist.', 'TapSale starts in the background and sends what is not transferred yet.'}">
+                <ToggleSwitch x:Name="AutostartSwitch" OnContent="" OffContent="" AutomationProperties.Name="{mat:T 'Bei der Anmeldung starten', 'Start at sign-in'}" />
+              </mat:MatSettingRow>
+              <mat:MatSettingRow x:Name="TrayRow" BorderThickness="0">
+                <ToggleSwitch x:Name="TraySwitch" OnContent="" OffContent="" />
+              </mat:MatSettingRow>
+            </StackPanel>
+          </TabItem>
+
+          <!-- ===== Till ===== -->
+          <TabItem x:Name="TillTabItem" Header="{mat:T Kasse, Till}">
+            <StackPanel>
+              <mat:MatSettingRow Title="{mat:T 'Name dieser Kasse', 'Name of this till'}" Description="{mat:T 'Steht an jedem Verkauf und in der Geräteliste von MatCloud und Servern.', 'Appears on every sale and in the device lists of MatCloud and servers.'}">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <TextBox x:Name="DeviceNameBox" Width="220" MaxLength="60" AutomationProperties.Name="{mat:T 'Name dieser Kasse', 'Name of this till'}" />
+                  <Button x:Name="DeviceNameButton" Click="OnDeviceNameClick">
+                    <controls:IconLabel Icon="check" Text="{mat:T Übernehmen, Apply}" />
+                  </Button>
+                </StackPanel>
+              </mat:MatSettingRow>
+              <mat:MatFormField controls:FormErrors.Field="DeviceName" Margin="0" />
+              <mat:MatSettingRow Title="{mat:T 'Produkte an der Kasse', 'Products at the till'}">
+                <ComboBox x:Name="TillViewChoice" MinWidth="220" AutomationProperties.Name="{mat:T 'Produkte an der Kasse', 'Products at the till'}">
+                  <ComboBoxItem Content="{mat:T Kacheln, Tiles}" />
+                  <ComboBoxItem Content="{mat:T Liste, List}" />
+                </ComboBox>
+              </mat:MatSettingRow>
+              <mat:MatSettingRow Title="{mat:T 'Vor dem Zurücksetzen fragen', 'Ask before resetting'}" Description="{mat:T 'Eine Rückfrage, bevor eine angefangene Bestellung geleert wird.', 'A question before a started order is emptied.'}">
+                <ToggleSwitch x:Name="ConfirmResetSwitch" OnContent="" OffContent="" AutomationProperties.Name="{mat:T 'Vor dem Zurücksetzen fragen', 'Ask before resetting'}" />
+              </mat:MatSettingRow>
+              <mat:MatSettingRow Title="{mat:T 'Rückgeld stehen lassen', 'Keep the change on screen'}" Description="{mat:T 'Nach dem Verkauf bleibt das Rückgeld groß stehen, bis du das nächste Produkt antippst.', 'After a sale the change stays large on the screen until you tap the next product.'}">
+                <ToggleSwitch x:Name="ShowLastChangeSwitch" OnContent="" OffContent="" AutomationProperties.Name="{mat:T 'Rückgeld stehen lassen', 'Keep the change on screen'}" />
+              </mat:MatSettingRow>
+              <mat:MatSettingRow Title="{mat:T 'Vollbild beim Start', 'Full screen at start'}" BorderThickness="0" Description="{mat:T 'Für eine feste Theke: Nur die Kasse füllt den Bildschirm. F11 schaltet jederzeit um.', 'For a fixed counter: only the till fills the screen. F11 switches at any time.'}">
+                <ToggleSwitch x:Name="FullScreenSwitch" OnContent="" OffContent="" AutomationProperties.Name="{mat:T 'Vollbild beim Start', 'Full screen at start'}" />
+              </mat:MatSettingRow>
+
+              <TextBlock Text="{mat:T 'Tasten der Kasse', 'Keys of the till'}" Theme="{StaticResource MatText.SectionTitle}" Margin="0,24,0,10" />
+              <Border Theme="{StaticResource MatCard}" Padding="18,12" MaxWidth="640" HorizontalAlignment="Left">
+                <StackPanel x:Name="KeysPanel" Spacing="9" />
+              </Border>
+            </StackPanel>
+          </TabItem>
+
+          <!-- ===== Connections ===== -->
+          <TabItem x:Name="ConnectionsTabItem" Header="{mat:T Verbindungen, Connections}">
+            <StackPanel Spacing="14">
+              <TextBlock Theme="{StaticResource MatText.Muted}" TextWrapping="Wrap"
+                         Text="{mat:T 'Wo deine Verkaufslisten liegen. Verkauft wird immer zuerst auf diesem Computer; was noch nicht übertragen ist, wartet hier, bis die Verbindung wieder da ist.', 'Where your sale lists live. A sale is always kept on this computer first; what is not transferred yet waits here until the connection is back.'}" />
+              <StackPanel x:Name="ConnectionsPanel" Spacing="12" />
+              <controls:ActionBar>
+                <Button x:Name="AddConnectionButton" Theme="{StaticResource MatButton.Primary}" Click="OnAddConnectionClick">
+                  <controls:IconLabel Icon="plus" Text="{mat:T 'Verbindung hinzufügen', 'Add a connection'}" />
+                </Button>
+              </controls:ActionBar>
+            </StackPanel>
+          </TabItem>
+
+          <!-- ===== Updates ===== -->
+          <TabItem x:Name="UpdatesTabItem" Header="Updates">
+            <StackPanel>
+              <Border Theme="{StaticResource MatCard}" MaxWidth="560" HorizontalAlignment="Left" Margin="0,0,0,14">
+                <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto">
+                  <TextBlock Text="{mat:T Installiert, Installed}" Theme="{StaticResource MatText.Muted}" Margin="0,4,24,4" />
+                  <TextBlock Grid.Column="1" x:Name="InstalledVersionText" Margin="0,4" />
+                  <TextBlock Grid.Row="1" Text="{mat:T Kanal, Channel}" Theme="{StaticResource MatText.Muted}" Margin="0,4,24,4" />
+                  <TextBlock Grid.Row="1" Grid.Column="1" x:Name="ChannelText" Margin="0,4" />
+                  <TextBlock Grid.Row="2" Text="{mat:T 'Zuletzt geprüft', 'Last checked'}" Theme="{StaticResource MatText.Muted}" Margin="0,4,24,4" />
+                  <TextBlock Grid.Row="2" Grid.Column="1" x:Name="LastCheckText" Margin="0,4" />
+                </Grid>
+              </Border>
+              <controls:InfoBar x:Name="UpdateMessage" />
+              <ProgressBar x:Name="UpdateProgress" Theme="{StaticResource MatProgress}" IsVisible="False" Maximum="1" Margin="0,0,0,12" MaxWidth="560" HorizontalAlignment="Stretch" />
+              <controls:ActionBar Margin="0,0,0,10">
+                <Button x:Name="CheckUpdateButton" Click="OnCheckUpdateClick">
+                  <controls:IconLabel Icon="refresh" Text="{mat:T 'Nach Updates suchen', 'Check for updates'}" />
+                </Button>
+                <Button x:Name="InstallUpdateButton" Theme="{StaticResource MatButton.Primary}" Click="OnInstallUpdateClick" IsVisible="False">
+                  <controls:IconLabel Icon="download" Text="{mat:T 'Update installieren', 'Install update'}" />
+                </Button>
+                <Button Click="OnReleasePageClick">
+                  <controls:IconLabel Icon="external" Text="{mat:T 'Versionen auf GitHub', 'Versions on GitHub'}" />
+                </Button>
+              </controls:ActionBar>
+              <mat:MatSettingRow Title="{mat:T 'Automatisch nach Updates suchen', 'Check for updates automatically'}" Description="{mat:T 'Beim Start und alle 6 Stunden, im eigenen Kanal (Release oder Nightly).', 'At start and every 6 hours, in its own channel (Release or Nightly).'}">
+                <ToggleSwitch x:Name="CheckUpdatesSwitch" OnContent="" OffContent="" AutomationProperties.Name="{mat:T 'Automatisch nach Updates suchen', 'Check for updates automatically'}" />
+              </mat:MatSettingRow>
+              <mat:MatSettingRow Title="{mat:T 'Updates automatisch installieren', 'Install updates automatically'}" BorderThickness="0"
+                                 Description="{mat:T 'Neue Versionen werden ohne Rückfrage installiert. Nie während verkauft wird: TapSale wartet, bis keine Schicht und keine Bestellung offen ist.', 'New versions are installed without asking. Never while somebody sells: TapSale waits until no shift and no order is open.'}">
+                <ToggleSwitch x:Name="AutoInstallSwitch" OnContent="" OffContent="" AutomationProperties.Name="{mat:T 'Updates automatisch installieren', 'Install updates automatically'}" />
+              </mat:MatSettingRow>
+            </StackPanel>
+          </TabItem>
+
+          <!-- ===== Advanced ===== -->
+          <TabItem x:Name="AdvancedTabItem" Header="{mat:T Erweitert, Advanced}">
+            <StackPanel>
+              <mat:MatSettingRow Title="{mat:T Datenordner, 'Data folder'}" x:Name="DataFolderRow">
+                <Button Click="OnOpenDataFolderClick">
+                  <controls:IconLabel Icon="external" Text="{mat:T Öffnen, Open}" />
+                </Button>
+              </mat:MatSettingRow>
+              <mat:MatSettingRow Title="{mat:T Problembericht, 'Problem report'}" x:Name="LogFolderRow"
+                                 Description="{mat:T 'Stürzt TapSale ab oder hängt es, steht ein Bericht im Log-Ordner – schick ihn mit, wenn du ein Problem meldest.', 'If TapSale crashes or hangs, a report is in the log folder – send it along when you report a problem.'}">
+                <Button Click="OnOpenLogFolderClick">
+                  <controls:IconLabel Icon="file-text" Text="{mat:T 'Log-Ordner öffnen', 'Open log folder'}" />
+                </Button>
+              </mat:MatSettingRow>
+              <mat:MatSettingRow Title="{mat:T 'Einstellungen zurücksetzen', 'Reset settings'}" BorderThickness="0"
+                                 Description="{mat:T 'Alle Einstellungen dieses Computers auf den Anfang. Verbindungen, Verkaufslisten und Verkäufe bleiben.', 'All settings of this computer back to the start. Connections, sale lists and sales stay.'}">
+                <Button x:Name="ResetButton" Theme="{StaticResource MatButton.Danger}" Click="OnResetClick">
+                  <controls:IconLabel Icon="restore" Text="{mat:T Zurücksetzen, Reset}" />
+                </Button>
+              </mat:MatSettingRow>
+              <TextBlock x:Name="PolicyHelpText" Theme="{StaticResource MatText.Muted}" TextWrapping="Wrap" Margin="0,16,0,0" />
+            </StackPanel>
+          </TabItem>
+        </TabControl>
+      </StackPanel>
+      </Grid>
+    </ScrollViewer>
+  </Border>
+</UserControl>

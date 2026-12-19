@@ -1,0 +1,75 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:mat="using:MatDesktop"
+             xmlns:controls="using:TapSale.Controls"
+             x:Class="TapSale.Pages.AboutPage">
+  <!-- About TapSale: reached through the version at the foot of the menu (DESK-04); the version reads as everywhere (SETUP-07). -->
+  <Border Background="{DynamicResource Mat.Surface}">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+      <StackPanel Margin="36,28" MaxWidth="680" HorizontalAlignment="Left" Spacing="18">
+        <TextBlock Text="{mat:T 'Über TapSale', 'About TapSale'}" Theme="{StaticResource MatText.PageTitle}" />
+        <!-- What the window did meanwhile -->
+        <controls:InfoBar x:Name="PageMessage" Margin="0" />
+        <Border Theme="{StaticResource MatCard}" Padding="24">
+          <StackPanel Spacing="18">
+            <StackPanel Orientation="Horizontal" Spacing="18">
+              <Image Source="/Assets/logo-256.png" Width="88" Height="88" RenderOptions.BitmapInterpolationMode="HighQuality" />
+              <StackPanel VerticalAlignment="Center" Spacing="4">
+                <TextBlock FontSize="{DynamicResource Mat.FontSize2xl}" FontWeight="SemiBold">
+                  <Run Text="Tap" /><Run Text="Sale" Foreground="{DynamicResource Mat.AccentText}" />
+                </TextBlock>
+                <TextBlock Text="{mat:T 'TapSale Desktop – für Windows und macOS', 'TapSale Desktop – for Windows and macOS'}" FontWeight="SemiBold" />
+                <TextBlock Text="{mat:T 'Die Kasse für Vereine und Veranstaltungen', 'The till for clubs and events'}" Theme="{StaticResource MatText.Muted}" />
+                <SelectableTextBlock x:Name="VersionText" FontSize="{DynamicResource Mat.FontSizeSm}" />
+              </StackPanel>
+            </StackPanel>
+            <!-- Updates: the state of the last check and the way to Einstellungen › Updates -->
+            <Border Background="{DynamicResource Mat.Surface2}" CornerRadius="{DynamicResource Mat.RadiusLg}" Padding="14,12">
+              <Grid ColumnDefinitions="Auto,*,Auto">
+                <mat:MatIcon x:Name="UpdateIcon" Icon="download" Size="20" Margin="0,0,12,0" Foreground="{DynamicResource Mat.TextMuted}" VerticalAlignment="Center" />
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                  <TextBlock x:Name="UpdateTitle" FontWeight="SemiBold" />
+                  <TextBlock x:Name="UpdateText" Theme="{StaticResource MatText.Muted}" />
+                </StackPanel>
+                <Button Grid.Column="2" x:Name="UpdateButton" Click="OnUpdateClick" Margin="12,0,0,0" VerticalAlignment="Center">
+                  <controls:IconLabel x:Name="UpdateLabel" Icon="download" Text="{mat:T 'Nach Updates suchen …', 'Check for updates …'}" />
+                </Button>
+              </Grid>
+            </Border>
+            <TextBlock TextWrapping="Wrap" LineHeight="21"
+                       Text="{mat:T 'Produkte antippen, kassieren, Rückgeld sehen: auf diesem Computer, in MatCloud oder auf einem eigenen Server, allein oder mit anderen. Jeder Verkauf liegt zuerst auf diesem Computer und wird übertragen, sobald es geht. Auf iPhone, iPad und im Browser ist es dieselbe Kasse.', 'Tap products, take the cash, see the change: on this computer, in MatCloud or on a server of your own, alone or with others. Every sale is kept on this computer first and transferred as soon as possible. On iPhone, iPad and in the browser it is the same till.'}" />
+            <!-- What TapSale is not (TapSale docs/REVIEW.md): said where somebody looks who has to know -->
+            <Border x:Name="TseNotice" Background="{DynamicResource Mat.WarningBg}" CornerRadius="{DynamicResource Mat.RadiusLg}" Padding="14,12">
+              <DockPanel>
+                <mat:MatIcon DockPanel.Dock="Left" Icon="alert" Size="20" Margin="0,1,12,0" Foreground="{DynamicResource Mat.WarningText}" VerticalAlignment="Top" />
+                <StackPanel Spacing="3">
+                  <TextBlock FontWeight="SemiBold" TextWrapping="Wrap" Text="{mat:T 'Offene Ladenkasse, kein Aufzeichnungssystem mit TSE', 'An open cash drawer, not a certified recording system (TSE)'}" />
+                  <TextBlock TextWrapping="Wrap" Text="{mat:T 'TapSale ist eine offene Ladenkasse mit Strichliste und kein elektronisches Aufzeichnungssystem mit zertifizierter technischer Sicherheitseinrichtung (TSE, § 146a AO). Wer dazu verpflichtet ist, braucht eine andere Kasse.', 'TapSale is an open cash drawer with a tally, not an electronic recording system with a certified security device (TSE, § 146a of the German Fiscal Code). Whoever is obliged to use one needs another till.'}" />
+                </StackPanel>
+              </DockPanel>
+            </Border>
+            <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto">
+              <TextBlock Text="{mat:T Kanal, Channel}" Theme="{StaticResource MatText.Muted}" Margin="0,3,24,3" />
+              <TextBlock Grid.Column="1" x:Name="ChannelText" Margin="0,3" />
+              <TextBlock Grid.Row="3" Text="Build" Theme="{StaticResource MatText.Muted}" Margin="0,3,24,3" />
+              <TextBlock Grid.Row="3" Grid.Column="1" x:Name="BuildText" Margin="0,3" />
+              <TextBlock Grid.Row="1" Text="System" Theme="{StaticResource MatText.Muted}" Margin="0,3,24,3" />
+              <TextBlock Grid.Row="1" Grid.Column="1" x:Name="SystemText" Margin="0,3" TextWrapping="Wrap" />
+              <TextBlock Grid.Row="2" Text="{mat:T Daten, Data}" Theme="{StaticResource MatText.Muted}" Margin="0,3,24,3" />
+              <SelectableTextBlock Grid.Row="2" Grid.Column="1" x:Name="DataText" Margin="0,3" TextWrapping="Wrap" />
+            </Grid>
+            <TextBlock Text="{mat:T '© Matthias Schmoldt. Gestaltung und Symbole: MatDesign (Symbole: Lucide, ISC-Lizenz). Avalonia, SkiaSharp, Microsoft.Data.Sqlite und .NET (MIT), SQLite (gemeinfrei).', '© Matthias Schmoldt. Design and icons: MatDesign (icons: Lucide, ISC license). Avalonia, SkiaSharp, Microsoft.Data.Sqlite and .NET (MIT), SQLite (public domain).'}" TextWrapping="Wrap" Theme="{StaticResource MatText.Faint}" />
+          </StackPanel>
+        </Border>
+        <controls:ActionBar>
+          <Button Click="OnGitHubClick">
+            <controls:IconLabel Icon="external" Text="{mat:T 'Projekt auf GitHub', 'Project on GitHub'}" />
+          </Button>
+          <Button Click="OnBackClick">
+            <controls:IconLabel Icon="back" Text="{mat:T Zurück, Back}" />
+          </Button>
+        </controls:ActionBar>
+      </StackPanel>
+    </ScrollViewer>
+  </Border>
+</UserControl>

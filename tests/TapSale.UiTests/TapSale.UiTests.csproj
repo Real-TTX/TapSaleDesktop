@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Tests of the desktop UI, rendered headless with Avalonia + Skia (real pixels, no screen): the till by finger and by keyboard, the forms, the sign-in against
+    a TapSale in memory (linked from TapSale.Tests), every picture of the snapshot in light and dark and once in English, the tray menu, the setup, the copies of
+    MatDesktop and of the MatCloud contract, and that no window writes a colour of its own.
+  -->
+  <PropertyGroup>
+    <TargetFramework>$(DesktopTargetFramework)</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <SupportedOSPlatformVersion Condition="'$(OS)' == 'Windows_NT'">10.0.17763.0</SupportedOSPlatformVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
+    <PackageReference Include="GitHubActionsTestLogger" Version="2.4.1" />
+    <PackageReference Include="Avalonia.Headless.XUnit" Version="11.3.22" />
+    <PackageReference Include="Avalonia.Skia" Version="11.3.22" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- TapSale's app API in memory, shared with TapSale.Tests: the sign-in, the sync and the people of a list in the window. -->
+    <Compile Include="..\TapSale.Tests\FakeTapSale.cs" Link="FakeTapSale.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\TapSale\TapSale.csproj" />
+    <ProjectReference Include="..\..\src\TapSale.Core\TapSale.Core.csproj" />
+  </ItemGroup>
+
+</Project>

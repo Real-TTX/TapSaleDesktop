@@ -211,9 +211,11 @@ public sealed class TillTests : IDisposable
         Assert.Contains(";3;3,50;10,50", csv);
         Assert.Contains("\"'=SUMME(A1)\"", csv); // never a formula (REVIEW.md 15)
 
-        var receipt = SaleService.Receipt(fest.Key, sale);
+        var receipt = SaleService.ReceiptText(fest.Key, sale);
         Assert.Contains("Sommerfest", receipt);
-        Assert.Contains("3 × Bier", receipt);
+        Assert.Contains("Bier", receipt);
+        Assert.Contains("3 × 3,50\u00a0€: 10,50", receipt);
         Assert.Contains("Summe: 16,50", receipt);
+        Assert.Contains("Ohne TSE", receipt);
     }
 }

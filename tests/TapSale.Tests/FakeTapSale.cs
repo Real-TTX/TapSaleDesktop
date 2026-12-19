@@ -119,7 +119,7 @@ internal sealed class FakeTapSale(string url, ConnectionKind kind = ConnectionKi
     /// <summary>An older server without the device sign-in.</summary>
     public bool HasNoSignIn { get; set; }
 
-    public List<string> Features { get; } = ["share", "images", "wait", "currency"];
+    public List<string> Features { get; } = ["share", "images", "wait", "currency", "tax", "barcode", "receipt"];
 
     public TimeSpan WaitTime { get; set; } = TimeSpan.FromMilliseconds(150);
 
@@ -526,6 +526,8 @@ internal sealed class FakeTapSale(string url, ConnectionKind kind = ConnectionKi
                 Id = id,
                 Name = input.Name!,
                 Currency = Features.Contains("currency") ? input.Currency ?? "EUR" : "EUR", // a server of before makes every list in euros
+                ReceiptHeader = Features.Contains("receipt") && input.ReceiptHeader is { Length: > 0 } header ? header : null,
+                ReceiptFooter = Features.Contains("receipt") && input.ReceiptFooter is { Length: > 0 } footer ? footer : null,
                 CategoryDisplayMode = input.CategoryDisplayMode ?? CategoryDisplayMode.Filter,
                 IsActive = input.IsActive ?? true,
                 Owner = new PersonName { Id = person.Id, Name = person.Name },
@@ -551,6 +553,16 @@ internal sealed class FakeTapSale(string url, ConnectionKind kind = ConnectionKi
             }
 
             data.List = data.List with { Currency = currency };
+        }
+
+        if (Features.Contains("receipt"))
+        {
+            // left out changes nothing, empty takes it away
+            data.List = data.List with
+            {
+                ReceiptHeader = input.ReceiptHeader is null ? data.List.ReceiptHeader : input.ReceiptHeader.Length > 0 ? input.ReceiptHeader : null,
+                ReceiptFooter = input.ReceiptFooter is null ? data.List.ReceiptFooter : input.ReceiptFooter.Length > 0 ? input.ReceiptFooter : null,
+            };
         }
 
         data.List = data.List with
@@ -624,13 +636,18 @@ internal sealed class FakeTapSale(string url, ConnectionKind kind = ConnectionKi
         }
 
         var input = Read<Product>(body) with { Id = id };
-        if (data.Versions.TryGetValue(input.VersionId, out var known) && !(known.ProductId == id && known.IsSameAs(input.Name, input.PriceCents, input.Kind)))
+        var before = data.List.Products.FirstOrDefault(product => product.Id == id);
+        data.Versions.TryGetValue(input.VersionId, out var known);
+        // a field left out changes nothing, -1 and an empty text take it away; a server of before never reads them
+        input.TaxRate = !Features.Contains("tax") ? null : input.TaxRate is null ? known?.TaxRate ?? before?.TaxRate : input.TaxRate == TaxRates.None ? null : input.TaxRate;
+        input.Barcode = !Features.Contains("barcode") ? null : input.Barcode is null ? before?.Barcode : input.Barcode.Length == 0 ? null : input.Barcode;
+        if (known is not null && !(known.ProductId == id && known.IsSameAs(input.Name, input.PriceCents, input.Kind, input.TaxRate)))
         {
             return Error(HttpStatusCode.Conflict, "version_conflict", "Diese Version ist schon vergeben.");
         }
 
         // the picture is the server's: a PUT of the product does not change it
-        input.ImageId = data.List.Products.FirstOrDefault(product => product.Id == id)?.ImageId;
+        input.ImageId = before?.ImageId;
         data.Versions[input.VersionId] = input.Version();
         data.List = data.List with { Products = [.. data.List.Products.Where(product => product.Id != id), input] };
         Touch(data);

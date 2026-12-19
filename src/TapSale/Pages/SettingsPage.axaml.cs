@@ -9,6 +9,7 @@ using TapSale.Controls;
 using TapSale.Core.Business;
 using TapSale.Core.Infrastructure;
 using TapSale.Core.Models;
+using TapSale.Core.Printing;
 using TapSale.Dialogs;
 
 namespace TapSale.Pages;
@@ -22,6 +23,7 @@ public partial class SettingsPage : UserControl
 {
     public const string GeneralTab = "general";
     public const string TillTab = "till";
+    public const string ReceiptsTab = "receipts";
     public const string ConnectionsTab = "connections";
     public const string UpdatesTab = "updates";
     public const string AdvancedTab = "advanced";
@@ -29,6 +31,8 @@ public partial class SettingsPage : UserControl
     private bool _isLoading;
     private bool _connectionsPosted;
     private UpdateManifest? _availableUpdate;
+    private List<string> _printers = [];
+    private string? _default;
 
     public SettingsPage()
     {
@@ -55,6 +59,9 @@ public partial class SettingsPage : UserControl
         ConfirmResetSwitch.IsCheckedChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { ConfirmReset = ConfirmResetSwitch.IsChecked == true }));
         ShowLastChangeSwitch.IsCheckedChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { ShowLastChange = ShowLastChangeSwitch.IsChecked == true }));
         FullScreenSwitch.IsCheckedChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { StartInFullScreen = FullScreenSwitch.IsChecked == true }));
+        PrinterChoice.SelectionChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { Printer = PrinterChoice.SelectedIndex > 0 ? _printers[PrinterChoice.SelectedIndex - 1] : "" }));
+        PaperChoice.SelectionChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { Paper = (ReceiptPaper)Math.Max(0, PaperChoice.SelectedIndex) }));
+        PrintEverySwitch.IsCheckedChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { PrintEveryReceipt = PrintEverySwitch.IsChecked == true }));
         CheckUpdatesSwitch.IsCheckedChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { CheckForUpdates = CheckUpdatesSwitch.IsChecked == true }));
         AutoInstallSwitch.IsCheckedChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { InstallUpdatesAutomatically = AutoInstallSwitch.IsChecked == true }));
         PolicyHelpText.Text = T(@"Administratoren können TapSale per Richtlinie einschränken (LockConfiguration, DisableCloud, DisableServer, DisableUpdates, DisableDelete) – unter Windows in HKLM\SOFTWARE\Policies\TapSale, unter macOS per Konfigurationsprofil info.schmoldt.tapsale.desktop.",
@@ -65,7 +72,11 @@ public partial class SettingsPage : UserControl
         }
 
         UpdateCoordinator.Checked += (_, result) => ShowUpdateResult(result);
-        Ui.WhileShown(this, Subscribe, Unsubscribe, Load);
+        Ui.WhileShown(this, Subscribe, Unsubscribe, () =>
+        {
+            Load();
+            _ = LoadPrintersAsync();
+        });
         Load();
     }
 
@@ -81,6 +92,8 @@ public partial class SettingsPage : UserControl
             (["F3", $"{command}+F"], T("Produkt suchen; du kannst auch einfach lostippen", "Search a product; you can also just start typing")),
             (["+", "−"], T("Eins mehr oder weniger vom zuletzt gewählten Produkt", "One more or less of the product chosen last")),
             ([$"{command}+{T("Entf", "Del")}"], T("Bestellung zurücksetzen", "Reset the order")),
+            ([$"{command}+P"], T("Beleg des letzten Verkaufs drucken", "Print the receipt of the last sale")),
+            ([T("Scanner", "Scanner")], T("Ein gescannter Barcode legt sein Produkt in die Bestellung", "A scanned barcode puts its product into the order")),
             (["F4"], T("Schicht öffnen oder schließen", "Open or close the shift")),
             (OperatingSystem.IsMacOS() ? ["⌃⌘F", "F11"] : ["F11"], T("Vollbild ein und aus", "Full screen on and off")),
             (["Esc"], T("Zurück, Dialog schließen", "Back, close a dialog")),
@@ -94,6 +107,7 @@ public partial class SettingsPage : UserControl
     internal string CurrentTab => Tabs.SelectedItem switch
     {
         var item when item == TillTabItem => TillTab,
+        var item when item == ReceiptsTabItem => ReceiptsTab,
         var item when item == ConnectionsTabItem => ConnectionsTab,
         var item when item == UpdatesTabItem => UpdatesTab,
         var item when item == AdvancedTabItem => AdvancedTab,
@@ -103,6 +117,7 @@ public partial class SettingsPage : UserControl
     public void SelectTab(string tab) => Tabs.SelectedItem = tab switch
     {
         TillTab => TillTabItem,
+        ReceiptsTab => ReceiptsTabItem,
         ConnectionsTab => ConnectionsTabItem,
         UpdatesTab => UpdatesTabItem,
         AdvancedTab => AdvancedTabItem,
@@ -181,11 +196,14 @@ public partial class SettingsPage : UserControl
             ConfirmResetSwitch.IsChecked = settings.ConfirmReset;
             ShowLastChangeSwitch.IsChecked = settings.ShowLastChange;
             FullScreenSwitch.IsChecked = settings.StartInFullScreen;
+            ShowPrinters(settings.Printer);
+            PaperChoice.SelectedIndex = (int)settings.Paper;
+            PrintEverySwitch.IsChecked = settings.PrintEveryReceipt;
             CheckUpdatesSwitch.IsChecked = settings.CheckForUpdates;
             AutoInstallSwitch.IsChecked = settings.InstallUpdatesAutomatically;
             foreach (var control in new Control[]
                      {
-                         ThemeChoice, LanguageRow, TraySwitch, DeviceNameBox, DeviceNameButton, TillViewChoice, ConfirmResetSwitch, ShowLastChangeSwitch, FullScreenSwitch, ResetButton, AddConnectionButton,
+                         ThemeChoice, LanguageRow, TraySwitch, DeviceNameBox, DeviceNameButton, TillViewChoice, ConfirmResetSwitch, ShowLastChangeSwitch, FullScreenSwitch, PrinterChoice, PaperChoice, PrintEverySwitch, ResetButton, AddConnectionButton,
                      })
             {
                 control.IsEnabled = !locked;
@@ -208,6 +226,36 @@ public partial class SettingsPage : UserControl
         finally
         {
             _isLoading = false;
+        }
+    }
+
+    /// <summary>The printers are asked for on another thread: one in a network that is gone takes its time.</summary>
+    private async Task LoadPrintersAsync()
+    {
+        var printers = await Task.Run(PrintService.Printers);
+        _default = printers.FirstOrDefault(printer => printer.IsDefault)?.Name;
+        _printers = [.. printers.Select(printer => printer.Name)];
+        Load();
+    }
+
+    /// <summary>The default printer first, then every printer; one that was chosen and is gone stays there, so that nothing else prints unasked.</summary>
+    private void ShowPrinters(string chosen)
+    {
+        if (chosen.Length > 0 && !_printers.Contains(chosen))
+        {
+            _printers = [.. _printers, chosen];
+        }
+
+        PrinterChoice.ItemsSource = new[] { _default is null ? T("Standarddrucker", "Default printer") : F("Standarddrucker ({0})", "Default printer ({0})", _default) }.Concat(_printers).ToList();
+        PrinterChoice.SelectedIndex = chosen.Length == 0 ? 0 : _printers.IndexOf(chosen) + 1;
+    }
+
+    private async void OnTestPrintClick(object? sender, RoutedEventArgs e)
+    {
+        var printer = "";
+        if (await PageActions.RunAsync(PageMessage, async () => printer = await PrintService.PrintTestAsync()))
+        {
+            PageMessage.Show(F("Der Probedruck ist beim Drucker „{0}“.", "The test print is at the printer “{0}”.", printer), InfoSeverity.Success);
         }
     }
 

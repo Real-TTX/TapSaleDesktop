@@ -172,6 +172,9 @@ internal sealed class TillPage : UserControl
                 SearchBox.Focus();
                 SearchBox.SelectAll();
                 return true;
+            case Key.P when withCommand:
+                _ = PrintLastAsync();
+                return true;
             case Key.Delete when withCommand:
                 _ = ResetAsync();
                 return true;
@@ -209,6 +212,71 @@ internal sealed class TillPage : UserControl
         SearchBox.Focus();
         SearchBox.CaretIndex = SearchBox.Text?.Length ?? 0;
         return true;
+    }
+
+    private string _searchBeforeScan = "";
+
+    /// <summary>Something types as fast as a scanner: what its first characters change comes back in <see cref="Scan"/>.</summary>
+    public void BeginScan()
+    {
+        _searchBeforeScan = SearchBox.Text ?? "";
+        (_overlay.Dialog as OverlayDialog)?.BeginScan();
+    }
+
+    /// <summary>A scanner read a code: its product goes into the order. While somebody pays it changes nothing, and completes nothing.</summary>
+    public void Scan(string code)
+    {
+        if (_overlay.Dialog is OverlayDialog dialog)
+        {
+            dialog.ForgetScan();
+            return;
+        }
+
+        SearchBox.Text = _searchBeforeScan;
+        if (_list is not { CanSell: true } list)
+        {
+            return;
+        }
+
+        var clean = Barcodes.Clean(code);
+        switch (Barcodes.Find(list.List.Products, code))
+        {
+            case [var product]:
+                Add(product);
+                break;
+            case { Count: > 1 } several:
+                Message.Show(F("Mehrere Produkte haben diesen Barcode: {0}. Tippe das richtige an.", "Several products have this barcode: {0}. Tap the right one.", string.Join(", ", several.Select(product => product.Name))), InfoSeverity.Warning);
+                break;
+            default:
+                var unknown = F("Kein Produkt dieser Liste hat den Barcode {0}.", "No product of this list has the barcode {0}.", clean);
+                if (list.CanEdit && list.Connection.CanBarcode && Barcodes.IsValid(clean))
+                {
+                    Message.Show(unknown, InfoSeverity.Warning, T("Produkt anlegen", "Create product"), () => Ui.MainOf(this)?.ShowProductForm(list.Key, null, clean));
+                }
+                else
+                {
+                    Message.Show(unknown, InfoSeverity.Warning);
+                }
+
+                break;
+        }
+    }
+
+    /// <summary>"Beleg drucken": the last sale of this computer at the list.</summary>
+    public async Task PrintLastAsync()
+    {
+        if (_list is not { } list)
+        {
+            return;
+        }
+
+        if ((_lastSale ?? SaleService.Last(list.Key)) is not { } sale)
+        {
+            Message.Show(T("An dieser Kasse wurde noch nichts verkauft.", "Nothing was sold at this till yet."), InfoSeverity.Info);
+            return;
+        }
+
+        await SalesPage.PrintAsync(Message, list.Key, sale);
     }
 
     // ---- What the person does --------------------------------------------------------------------------------------
@@ -252,6 +320,10 @@ internal sealed class TillPage : UserControl
             SearchBox.Text = "";
             _overlay.Close();
             ShowOrder();
+            if (SettingsService.Get().PrintEveryReceipt)
+            {
+                _ = PageActions.RunAsync(Message, () => PrintService.PrintAsync(key, sale));
+            }
         };
         _overlay.Show(dialog);
     }
@@ -764,6 +836,7 @@ internal sealed class TillPage : UserControl
                         TextAlignment = TextAlignment.Center,
                         TextWrapping = TextWrapping.Wrap,
                     }.Themed("MatText.Muted"),
+                    PrintButton(),
                 },
             };
         }
@@ -777,6 +850,14 @@ internal sealed class TillPage : UserControl
                 new TextBlock { Text = T("Tippe links an, was gekauft wird.", "Tap what is bought at the left."), TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap }.Themed("MatText.Muted"),
             },
         };
+    }
+
+    private Button PrintButton()
+    {
+        var print = new Button { Content = new IconLabel { Icon = "print", Text = T("Beleg drucken", "Print receipt") }, Height = 44, Padding = new Thickness(18, 0), HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 14, 0, 0) };
+        ToolTip.SetTip(print, $"{T("Beleg des letzten Verkaufs drucken", "Print the receipt of the last sale")} ({Ui.CommandKey.Name}+P)");
+        print.Click += async (_, _) => await PrintLastAsync();
+        return print;
     }
 
     private void ShowShiftState()

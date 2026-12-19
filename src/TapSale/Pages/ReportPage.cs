@@ -107,6 +107,13 @@ internal sealed class ReportPage : UserControl
                 Report.BySeller.Select(row => new Row(row.Seller.Name, [Formats.Count(row.SaleCount), Formats.Amount(row.RevenueCents, entry.Currency)], row.RevenueCents / (double)best)));
         }
 
+        if (Report.ByTax.Any(row => row.TaxRate is not null))
+        {
+            Add(T("Nach Steuersatz", "By tax rate"), [T("Steuersatz", "Tax rate"), T("Netto", "Net"), T("MwSt.", "VAT"), T("Einnahmen", "Revenue")],
+                Report.ByTax.Select(row => new Row(row.TaxRate is { } rate ? TaxRates.Format(rate, MatLanguage.Code) : T("Ohne Steuersatz", "Without a tax rate"),
+                    [Formats.Amount(row.NetCents, entry.Currency), Formats.Amount(row.TaxCents, entry.Currency), Formats.Amount(row.GrossCents, entry.Currency)], null)));
+        }
+
         if (Report.ByShift.Count > 0)
         {
             AddShifts(entry);

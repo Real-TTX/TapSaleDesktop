@@ -23,6 +23,7 @@ internal sealed class SalesPage : UserControl
     private readonly ComboBox _seller;
     private readonly ComboBox _product;
     private readonly Button _open = Ui.Button("eye", T("Ansehen", "View"), "MatButton.Primary");
+    private readonly Button _print = Ui.Button("print", T("Beleg drucken", "Print receipt"));
     private readonly Button _copy = Ui.Button("copy", T("Beleg kopieren", "Copy receipt"));
     private readonly Button _cancel = Ui.Button("undo", T("Stornieren", "Cancel sale"), "MatButton.Danger");
     private readonly Button _export = Ui.Button("download", T("CSV exportieren", "Export CSV"));
@@ -62,7 +63,7 @@ internal sealed class SalesPage : UserControl
         {
             if (_list.Table.SelectedItem is { } entry && _entry is { } list)
             {
-                await Ui.CopyTextAsync(this, SaleService.Receipt(list.Key, entry.Sale));
+                await Ui.CopyTextAsync(this, SaleService.ReceiptText(list.Key, entry.Sale));
                 _frame.Message.Show(T("Der Beleg ist in der Zwischenablage.", "The receipt is on the clipboard."), InfoSeverity.Success);
             }
         };
@@ -80,7 +81,14 @@ internal sealed class SalesPage : UserControl
         _frame.AddHeaderButton(_export);
         _frame.SetToolbar(_list.Toolbar);
         _frame.Body = _list.Table;
-        _frame.SetFooter(new ActionBar { Children = { _open, _copy, _cancel } }, new StackPanel { Orientation = Orientation.Horizontal, Children = { _sum, _list.Pager } });
+        _print.Click += async (_, _) =>
+        {
+            if (_list.Table.SelectedItem is { } entry && _entry is { } list)
+            {
+                await PrintAsync(_frame.Message, list.Key, entry.Sale);
+            }
+        };
+        _frame.SetFooter(new ActionBar { Children = { _open, _print, _copy, _cancel } }, new StackPanel { Orientation = Orientation.Horizontal, Children = { _sum, _list.Pager } });
         Content = _frame;
         Ui.WhileShown(this, () => DataEvents.Changed += OnDataChanged, () => DataEvents.Changed -= OnDataChanged, Refresh);
     }
@@ -101,7 +109,19 @@ internal sealed class SalesPage : UserControl
 
     internal Button CopyButton => _copy;
 
+    internal Button PrintButton => _print;
+
     internal InfoBar Message => _frame.Message;
+
+    /// <summary>Prints a receipt and says where it comes out, or why it does not.</summary>
+    internal static async Task PrintAsync(InfoBar message, ListKey key, Sale sale)
+    {
+        var printer = "";
+        if (await PageActions.RunAsync(message, async () => printer = await PrintService.PrintAsync(key, sale)))
+        {
+            message.Show(F("Der Beleg ist beim Drucker „{0}“.", "The receipt is at the printer “{0}”.", printer), InfoSeverity.Success);
+        }
+    }
 
     internal string SumText => _sum.Text ?? "";
 
@@ -214,7 +234,7 @@ internal sealed class SalesPage : UserControl
     private void UpdateActions()
     {
         var entry = _list.Table.SelectedItem;
-        _open.IsEnabled = _copy.IsEnabled = entry is not null;
+        _open.IsEnabled = _print.IsEnabled = _copy.IsEnabled = entry is not null;
         _cancel.IsVisible = _entry?.CanCancel == true;
         _cancel.IsEnabled = entry is { IsCancellation: false, IsCancelled: false };
         _export.IsEnabled = _list.Matching.Count > 0;
@@ -252,7 +272,8 @@ internal sealed class SalePage : UserControl
     private readonly PageFrame _frame = new(T("Beleg", "Receipt"));
     private readonly StackPanel _body = new() { Spacing = 18, Width = 560, HorizontalAlignment = HorizontalAlignment.Left };
     private readonly Button _back = Ui.Button("back", T("Zurück", "Back"));
-    private readonly Button _copy = Ui.Button("copy", T("Beleg kopieren", "Copy receipt"), "MatButton.Primary");
+    private readonly Button _print = Ui.Button("print", T("Beleg drucken", "Print receipt"), "MatButton.Primary");
+    private readonly Button _copy = Ui.Button("copy", T("Beleg kopieren", "Copy receipt"));
     private readonly Button _other = Ui.Button("link", "");
     private readonly Button _cancel = Ui.Button("undo", T("Stornieren", "Cancel sale"), "MatButton.Danger");
     private ListKey _key;
@@ -265,8 +286,15 @@ internal sealed class SalePage : UserControl
         {
             if (SaleService.Find(_key, _id) is { } entry)
             {
-                await Ui.CopyTextAsync(this, SaleService.Receipt(_key, entry.Sale));
+                await Ui.CopyTextAsync(this, SaleService.ReceiptText(_key, entry.Sale));
                 _frame.Message.Show(T("Der Beleg ist in der Zwischenablage.", "The receipt is on the clipboard."), InfoSeverity.Success);
+            }
+        };
+        _print.Click += async (_, _) =>
+        {
+            if (SaleService.Find(_key, _id) is { } entry)
+            {
+                await SalesPage.PrintAsync(_frame.Message, _key, entry.Sale);
             }
         };
         _other.Click += (_, _) =>
@@ -285,13 +313,15 @@ internal sealed class SalePage : UserControl
         };
         ActionBar.SetSeparated(_cancel, true);
         _frame.Body = PageFrame.FormBody(_body, 760);
-        _frame.SetFooter(new ActionBar { Children = { _copy, _back, _other, _cancel } });
+        _frame.SetFooter(new ActionBar { Children = { _print, _back, _copy, _other, _cancel } });
         Content = _frame;
     }
 
     internal Button CancelButton => _cancel;
 
     internal Button CopyButton => _copy;
+
+    internal Button PrintButton => _print;
 
     internal Button OtherButton => _other;
 
@@ -311,13 +341,13 @@ internal sealed class SalePage : UserControl
         if (ListService.Find(_key) is not { } list || SaleService.Find(_key, _id) is not { } entry)
         {
             _frame.Message.Show(T("Diesen Verkauf gibt es hier nicht mehr.", "This sale is no longer here."), InfoSeverity.Warning);
-            _copy.IsEnabled = false;
+            _copy.IsEnabled = _print.IsEnabled = false;
             _other.IsVisible = _cancel.IsVisible = false;
             return;
         }
 
         var sale = entry.Sale;
-        _copy.IsEnabled = true;
+        _copy.IsEnabled = _print.IsEnabled = true;
         _frame.TitleText.Text = entry.IsCancellation ? F("Storno {0}", "Cancellation {0}", SaleService.NumberOf(sale.Id)) : F("Beleg {0}", "Receipt {0}", SaleService.NumberOf(sale.Id));
         _frame.Subtitle = F("An „{0}“", "At “{0}”", list.Name);
         var shift = sale.ShiftId is { } shiftId ? ShiftService.Find(_key.ConnectionId, shiftId) : null;
@@ -354,6 +384,14 @@ internal sealed class SalePage : UserControl
         {
             Sum(T("Gegeben", "Cash given"), tendered, isStrong: false);
             Sum(T("Rückgeld", "Change"), sale.ChangeCents ?? 0, isStrong: false);
+        }
+
+        foreach (var tax in TaxRates.Sums(sale.Lines.Select(line => (line.TaxRate, line.TotalCents))))
+        {
+            if (tax.TaxRate is { } rate)
+            {
+                Sum(F("Darin {0} MwSt.", "Including {0} VAT", TaxRates.Format(rate, MatLanguage.Code)), tax.TaxCents, isStrong: false);
+            }
         }
 
         _body.Children.Add(Ui.Card(rows));

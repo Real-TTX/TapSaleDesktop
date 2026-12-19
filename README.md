@@ -27,13 +27,18 @@ Alle sprechen dieselbe [App-API](https://github.com/Real-TTX/TapSale/blob/main/d
 - Jede Verkaufsliste hat ihre **Währung** (148 zur Auswahl, mit ihren Nachkommastellen); Beträge zweier Währungen werden nie addiert
 - **Bezahlen** mit eigenem Ziffernblock, den Scheinen der Währung (5/10/20/50 €) und „Passend“; das Rückgeld bleibt groß stehen, bis der Nächste dran ist. Kommt mehr Pfand zurück,
   als gekauft wird, sagt TapSale, was auszuzahlen ist. Ein Doppeltipp bucht einmal.
+- **Belege drucken:** auf jedem Drucker des Computers, auch auf einem Bondrucker mit seinem Treiber (Rolle 80 oder 58 mm) – mit einem Knopf nach dem Verkauf, mit Strg+P, später aus
+  den Verkäufen oder nach jedem Verkauf von selbst. Was oben und unten steht, legst du an der Verkaufsliste fest.
+- **Barcode-Scanner** (USB oder Bluetooth, wie eine Tastatur): Ein Scan legt das Produkt in die Bestellung. Kennt die Liste den Code nicht, bietet TapSale an, das Produkt anzulegen.
+- **Steuersätze** je Produkt: die enthaltene Steuer steht auf dem Beleg, in der Auswertung und im CSV. TapSale schlägt von sich aus keinen vor; wer keine Umsatzsteuer ausweist
+  (Kleinunternehmer), lässt das Feld leer.
 - **Schichten:** mit gezähltem Wechselgeld öffnen, beim Schließen das Soll, das Gezählte und die Differenz.
 - **Vollbild** (F11) für eine feste Theke.
-- **Verkaufslisten:** was an einem Stand oder auf einem Fest verkauft wird. Produkte mit Name, Preis (Komma oder Punkt), Pfand und Pfandrückgabe, Kategorie,
+- **Verkaufslisten:** was an einem Stand oder auf einem Fest verkauft wird. Produkte mit Name, Preis (Komma oder Punkt), Steuersatz, Barcode, Pfand und Pfandrückgabe, Kategorie,
   Farbe, Symbol oder Bild; sortieren durch Ziehen; duplizieren fürs nächste Jahr; archivieren.
 - **Teilen:** Verkäufer verkaufen und sehen ihre eigenen Verkäufe, Verwalter ändern auch Produkte, stornieren und sehen alles. Was eine Rolle nicht darf,
   wird nicht angeboten.
-- **Verkäufe** mit Filter nach Tagen, Person, Produkt und Text, Beleg zum Kopieren, Storno, CSV-Export. **Auswertung** nach Produkt, Tag, Person und Schicht,
+- **Verkäufe** mit Filter nach Tagen, Person, Produkt und Text, Beleg zum Drucken und Kopieren, Storno, CSV-Export. **Auswertung** nach Produkt, Tag, Person, Steuersatz und Schicht,
   auch offline, mit denselben Zahlen wie auf dem Server.
 - **Mehrere Verbindungen zugleich:** „Dieser Computer“, MatCloud und beliebig viele Server. Eine Liste dieses Computers zieht mit „Übertragen nach …“
   um, mit allen Verkäufen und Schichten.
@@ -63,6 +68,10 @@ Alle sprechen dieselbe [App-API](https://github.com/Real-TTX/TapSale/blob/main/d
 |---|---|
 | ![Soll, gezähltes Geld und Differenz](docs/images/till-shift-close-light.png) | ![MatCloud, ein Server und dieser Computer](docs/images/settings-connections-light.png) |
 
+| Beleg einer Liste | Drucken |
+|---|---|
+| ![Was oben und unten auf dem Beleg steht, daneben der Beleg](docs/images/list-receipt-light.png) | ![Drucker, Papier und automatisches Drucken](docs/images/settings-receipts-dark.png) |
+
 ## Installieren
 
 - **MatLauncher** (empfohlen) installiert TapSale und hält es aktuell; seine Anmeldung bei MatCloud geht mit.
@@ -84,6 +93,8 @@ Für Administratoren: `TapSaleSetup.exe --quiet [--desktop-shortcut=yes|no] [--a
 | F3, Strg+F | Produkt suchen; du kannst auch einfach lostippen. Eingabe nimmt den ersten Treffer |
 | + − | Eins mehr oder weniger vom zuletzt gewählten Produkt |
 | Strg+Entf | Bestellung zurücksetzen |
+| Strg+P | Beleg des letzten Verkaufs drucken |
+| Scanner | Ein gescannter Barcode legt sein Produkt in die Bestellung |
 | F4 | Schicht öffnen oder schließen |
 | F11 | Vollbild ein und aus |
 | Esc | Zurück, Dialog schließen |

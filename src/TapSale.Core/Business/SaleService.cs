@@ -1,4 +1,3 @@
-using System.Text;
 using TapSale.Core.Infrastructure;
 using TapSale.Core.Models;
 
@@ -149,7 +148,7 @@ public static class SaleService
         .OrderBy(person => person.Name, StringComparer.CurrentCultureIgnoreCase).ToList());
 
     /// <summary>The short number a person reads on a receipt and in the table: the first eight signs of the id.</summary>
-    public static string NumberOf(Guid saleId) => saleId.ToString("N")[..8].ToUpperInvariant();
+    public static string NumberOf(Guid saleId) => Receipt.Number(saleId);
 
     private static bool Matches(Sale sale, string text) =>
         sale.Seller.Name.Contains(text, StringComparison.CurrentCultureIgnoreCase)
@@ -169,32 +168,11 @@ public static class SaleService
     internal static byte[] Csv(IEnumerable<Sale> sales, Connection connection, Func<Guid, string?> listName, Func<Guid, string?> listCurrency) => SaleCsv.Bytes(TapSaleStore.Read(store =>
         SaleCsv.Write(sales, listName, listCurrency, shift => store.FindShift(connection.Id, shift)?.Name, connection.Zone, CoreLanguage.Code)));
 
-    /// <summary>The receipt of a sale as text, to copy into a message.</summary>
-    public static string Receipt(ListKey key, Sale sale)
-    {
-        var entry = ListService.Get(key);
-        var local = Days.Local(sale.SoldAt, entry.Connection.Zone);
-        string Amount(long cents) => Money.Format(cents, entry.Currency, CoreLanguage.Code);
-        var text = new StringBuilder();
-        text.AppendLine(entry.Name);
-        text.AppendLine(sale.Kind == SaleKind.Cancellation ? F("Storno {0}", "Cancellation {0}", NumberOf(sale.Id)) : F("Beleg {0}", "Receipt {0}", NumberOf(sale.Id)));
-        text.AppendLine(F("{0:d}, {0:t} · {1} · {2}", "{0:d}, {0:t} · {1} · {2}", local, sale.Seller.Name, sale.Device));
-        text.AppendLine();
-        foreach (var line in sale.Lines)
-        {
-            text.AppendLine($"{line.Quantity} × {line.Name} ({Amount(line.PriceCents)}) = {Amount(line.TotalCents)}");
-        }
+    /// <summary>The sale this computer made last at a list ("Beleg drucken" at the till, also after a new start); null: none yet.</summary>
+    public static Sale? Last(ListKey key) => TapSaleStore.Read(store => store.Sales(key).Where(sale => sale.Kind == SaleKind.Sale && sale.Device == SettingsService.DeviceName).MaxBy(sale => sale.SoldAt));
 
-        text.AppendLine();
-        text.AppendLine(F("Summe: {0}", "Total: {0}", Amount(sale.TotalCents)));
-        if (sale.TenderedCents is { } tendered)
-        {
-            text.AppendLine(F("Gegeben: {0}", "Cash given: {0}", Amount(tendered)));
-            text.AppendLine(F("Rückgeld: {0}", "Change: {0}", Amount(sale.ChangeCents ?? 0)));
-        }
-
-        return text.ToString().TrimEnd() + Environment.NewLine;
-    }
+    /// <summary>The receipt of a sale as text for the clipboard: the rows that are printed (<see cref="PrintService.RowsOf"/>), each amount behind its name.</summary>
+    public static string ReceiptText(ListKey key, Sale sale) => Receipt.Share(PrintService.RowsOf(ListService.Get(key), sale)).ReplaceLineEndings();
 
     private static BusinessException UnknownList() => new(T("Diese Verkaufsliste gibt es nicht mehr.", "This sale list no longer exists."));
 }

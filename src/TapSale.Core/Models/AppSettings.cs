@@ -1,3 +1,5 @@
+using TapSale.Core.Printing;
+
 namespace TapSale.Core.Models;
 
 public enum ThemeChoice
@@ -40,6 +42,14 @@ public sealed record AppSettings
 
     /// <summary>The name of this till on its sales; empty: the name of this computer.</summary>
     public string DeviceName { get; init; } = "";
+
+    /// <summary>The printer of the receipts; empty: the default one of the system.</summary>
+    public string Printer { get; init; } = "";
+
+    public ReceiptPaper Paper { get; init; } = ReceiptPaper.Automatic;
+
+    /// <summary>A receipt comes out after every sale by itself.</summary>
+    public bool PrintEveryReceipt { get; init; }
 
     // ---- Updates --------------------------------------------------------------------------------------------------
 

@@ -19,6 +19,17 @@ public sealed class CashEntry(Currency currency)
 
     public event EventHandler? Changed;
 
+    private (string Text, bool IsSet) _kept = ("", false);
+
+    /// <summary>Remembers the amount as it is now, for <see cref="Restore"/>: a scanner that is used while somebody pays types digits too.</summary>
+    public void Remember() => _kept = (Text, _isSet);
+
+    public void Restore()
+    {
+        Change(_kept.Text);
+        _isSet = _kept.IsSet;
+    }
+
     public bool IsEmpty => Text.Length == 0;
 
     /// <summary>The amount in cents; null while nothing is typed.</summary>

@@ -109,6 +109,10 @@ internal sealed class ShiftDialog : OverlayDialog
 
     public override bool HandleText(string? text) => Keypad.HandleText(text);
 
+    public override void BeginScan() => Cash.Remember();
+
+    public override void ForgetScan() => Cash.Restore();
+
     public void Save()
     {
         if (!Confirm.IsEnabled)

@@ -7,6 +7,7 @@ using MatCloud.Contract;
 using TapSale.Core.Business;
 using TapSale.Core.Infrastructure;
 using TapSale.Core.Models;
+using TapSale.Core.Printing;
 
 namespace TapSale;
 
@@ -103,7 +104,7 @@ internal static class SelfTest
                 Ensure(connection is { PersonName: "Selbst Test", TimeZone: "Europe/Berlin" } && connection.Can("share"), "person not read");
                 await SyncService.RoundAsync(connection.Id);
                 var entry = ListService.List().Single(list => list.Connection.Id == connection.Id);
-                Ensure(entry is { Name: "Selbsttest-Liste", CanEdit: true } && entry.List.Products[0] is { PriceCents: 350, Kind: ProductKind.Product }, "list not read");
+                Ensure(entry is { Name: "Selbsttest-Liste", CanEdit: true } && entry.List.Products[0] is { PriceCents: 350, TaxRate: 1900, Barcode: "4012345678901", Kind: ProductKind.Product }, "list not read");
                 var cart = new Cart();
                 cart.Add(entry.List.Products[0]);
                 SaleService.Complete(cart.Checkout(entry), 350);
@@ -156,6 +157,24 @@ internal static class SelfTest
             });
         }
 
+        await Check("receipt (Skia, printers of the system)", () =>
+        {
+            var rows = PrintService.SampleRows(null, new ReceiptTexts("Selbsttest\nFestplatz 1", "Danke!"));
+            using var sheet = new Printing.ReceiptSheet(rows, PaperWidths.Points(72));
+            var slices = sheet.Slices(sheet.Height / 2);
+            Ensure(slices.Count >= 2 && Math.Abs(slices.Sum(slice => slice.Height) - sheet.Height) < 0.01, "the pages are not the receipt");
+            var raster = sheet.Render(slices[0], 203, 0, 400);
+            Ensure(raster.Pixels.Length == raster.Width * 400 * 4 && raster.Pixels.Contains((byte)0) && raster.Pixels.Contains((byte)255), "nothing drawn");
+            var file = Path.Combine(AppPaths.DataDirectory, "receipt.pdf");
+            using (var stream = File.Create(file))
+            {
+                sheet.WritePdf(stream, slices, 250, sheet.Height, 10, 10);
+            }
+
+            Ensure(File.ReadAllBytes(file).AsSpan().StartsWith("%PDF"u8), "no PDF written");
+            return Task.FromResult($"{PrintService.Printers().Count} printers");
+        });
+
         await Check("windows and bindings", async () =>
         {
             var window = new MainWindow();
@@ -183,7 +202,7 @@ internal static class SelfTest
             window.ShowLists();
             await Settle();
             Ensure(window.ListsPage.Table.ItemCount == 3, $"{window.ListsPage.Table.ItemCount} lists listed");
-            foreach (var tab in new[] { Pages.ListForm.GeneralTab, Pages.ListForm.ProductsTab, Pages.ListForm.CategoriesTab })
+            foreach (var tab in new[] { Pages.ListForm.GeneralTab, Pages.ListForm.ProductsTab, Pages.ListForm.CategoriesTab, Pages.ListForm.ReceiptTab })
             {
                 window.ShowListForm(fair, tab);
                 await Settle();
@@ -197,7 +216,7 @@ internal static class SelfTest
             await Settle();
             window.ShowConnect();
             await Settle();
-            foreach (var tab in new[] { Pages.SettingsPage.GeneralTab, Pages.SettingsPage.TillTab, Pages.SettingsPage.ConnectionsTab, Pages.SettingsPage.UpdatesTab, Pages.SettingsPage.AdvancedTab })
+            foreach (var tab in new[] { Pages.SettingsPage.GeneralTab, Pages.SettingsPage.TillTab, Pages.SettingsPage.ReceiptsTab, Pages.SettingsPage.ConnectionsTab, Pages.SettingsPage.UpdatesTab, Pages.SettingsPage.AdvancedTab })
             {
                 window.ShowSettings(tab);
                 await Settle();
@@ -242,7 +261,7 @@ internal static class SelfTest
     /// <summary>A TapSale that gives one list and takes every sale: enough to run the real client, the JSON and the sync in the trimmed program.</summary>
     private sealed class CannedHost : HttpMessageHandler
     {
-        private const string List = """{"id":"5f0c7d0e-6d1b-4b36-9c63-0a8f3c1d2e4f","name":"Selbsttest-Liste","currency":"EUR","categoryDisplayMode":"sections","isActive":true,"role":"manager","owner":{"id":"1","name":"Anna"},"memberCount":1,"scope":"all","categories":[],"products":[{"id":"6a1d8e1f-7e2c-4c47-8d74-1b904d2e3f50","versionId":"7b2e9f20-8f3d-4d58-9e85-2ca15e3f4061","name":"Cola","priceCents":350,"kind":"product","color":"#BC3C3C","icon":"drink","sortOrder":10,"isActive":true}],"revision":3,"updatedAt":"2026-07-12T15:00:00.000Z","newer":"ignored"}""";
+        private const string List = """{"id":"5f0c7d0e-6d1b-4b36-9c63-0a8f3c1d2e4f","name":"Selbsttest-Liste","currency":"EUR","categoryDisplayMode":"sections","isActive":true,"role":"manager","owner":{"id":"1","name":"Anna"},"memberCount":1,"scope":"all","categories":[],"products":[{"id":"6a1d8e1f-7e2c-4c47-8d74-1b904d2e3f50","versionId":"7b2e9f20-8f3d-4d58-9e85-2ca15e3f4061","name":"Cola","priceCents":350,"taxRate":1900,"barcode":"4012345678901","kind":"product","color":"#BC3C3C","icon":"drink","sortOrder":10,"isActive":true}],"revision":3,"updatedAt":"2026-07-12T15:00:00.000Z","newer":"ignored"}""";
 
         public int Sales { get; private set; }
 
@@ -254,7 +273,7 @@ internal static class SelfTest
             {
                 "device/start" => """{"deviceCode":"d","userCode":"WXYZ-1234","verificationUrl":"https://selbsttest.example.com/Account/Apps/Link?code=WXYZ-1234","interval":3,"expiresIn":600}""",
                 "device/poll" => """{"token":"tps_x","accountName":"Selbst Test"}""",
-                "me" => """{"id":"9","name":"Selbst Test","email":"test@example.com","language":"de","timeZone":"Europe/Berlin","server":"tapsale","version":"1.0.0","limits":{"salesPerBatch":100,"imageBytes":5242880},"features":["share","images","wait"]}""",
+                "me" => """{"id":"9","name":"Selbst Test","email":"test@example.com","language":"de","timeZone":"Europe/Berlin","server":"tapsale","version":"1.0.0","limits":{"salesPerBatch":100,"imageBytes":5242880},"features":["share","images","wait","currency","tax","barcode","receipt"]}""",
                 "lists" => $$"""{"state":"s1","lists":[{{List}}]}""",
                 "sales" => Take(body),
                 _ when path.EndsWith("/feed", StringComparison.Ordinal) => """{"sales":[],"shifts":[],"next":3,"hasMore":false}""",

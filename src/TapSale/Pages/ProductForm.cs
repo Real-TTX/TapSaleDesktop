@@ -1,6 +1,8 @@
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media.Imaging;
 using MatDesktop;
@@ -30,6 +32,11 @@ internal sealed class ProductForm : UserControl
         new CardChoice("2", "undo", T("Pfandrückgabe", "Deposit returned"), T("Wird vom Betrag abgezogen oder ausgezahlt.", "Is taken off the amount or paid out.")),
     ]);
     private readonly ComboBox _category = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
+    private readonly TextBox _tax = new() { HorizontalAlignment = HorizontalAlignment.Stretch, MaxLength = 8 };
+    private readonly TextBox _barcode = new() { HorizontalAlignment = HorizontalAlignment.Stretch, MaxLength = Barcodes.MaxLength };
+    private readonly MatFormField _taxField;
+    private readonly MatFormField _barcodeField;
+    private readonly ScanReader _scanner = new();
     private readonly ColorChoice _color = new();
     private readonly IconChoice _icon = new();
     private readonly Button _choosePicture = Ui.Button("image", T("Bild wählen …", "Choose picture …"));
@@ -50,11 +57,16 @@ internal sealed class ProductForm : UserControl
 
     public ProductForm()
     {
-        foreach (var (control, name) in new (Control, string)[] { (_name, T("Name", "Name")), (_price, T("Preis", "Price")), (_category, T("Kategorie", "Category")) })
+        foreach (var (control, name) in new (Control, string)[] { (_name, T("Name", "Name")), (_price, T("Preis", "Price")), (_category, T("Kategorie", "Category")), (_tax, T("Steuersatz in Prozent", "Tax rate in percent")), (_barcode, T("Barcode", "Barcode")) })
         {
             AutomationProperties.SetName(control, name);
         }
 
+        // a scanner ends a code with Enter, which would save the form
+        _barcode.AddHandler(TextInputEvent, (_, e) => _scanner.Type(e.Text, ScanClock()), RoutingStrategies.Tunnel);
+        _barcode.AddHandler(KeyDownEvent, (_, e) => e.Handled = e.Key == Key.Enter && _scanner.End(ScanClock()) is not null, RoutingStrategies.Tunnel);
+        _taxField = _fields.Add(nameof(Product.TaxRate), T("Steuersatz (%)", "Tax rate (%)"), _tax, "");
+        _barcodeField = _fields.Add(nameof(Product.Barcode), T("Barcode", "Barcode"), _barcode, "");
         _name.TextChanged += (_, _) => ShowPreview();
         _price.TextChanged += (_, _) => ShowPreview();
         _kind.SelectionChanged += (_, _) => ShowPreview();
@@ -87,6 +99,7 @@ internal sealed class ProductForm : UserControl
             {
                 FormFields.Pair(_fields.Add(nameof(Product.Name), T("Name", "Name"), _name), _fields.Add(nameof(Product.PriceCents), T("Preis in Euro", "Price in euros"), _price, T("Der Endpreis, z. B. 3,50.", "The final price, e.g. 3.50."))),
                 _fields.Add(nameof(Product.Kind), T("Art", "Kind"), _kind),
+                FormFields.Pair(_taxField, _barcodeField),
                 _fields.Add(nameof(Product.CategoryId), T("Kategorie", "Category"), _category),
                 _fields.Add(nameof(Product.Color), T("Farbe", "Color"), _color),
                 _fields.Add(nameof(Product.Icon), T("Symbol", "Icon"), _icon),
@@ -113,6 +126,13 @@ internal sealed class ProductForm : UserControl
     internal TextBox NameBox => _name;
 
     internal TextBox PriceBox => _price;
+
+    internal TextBox TaxBox => _tax;
+
+    internal TextBox BarcodeBox => _barcode;
+
+    /// <summary>The clock of the scanner (tests type at their own speed).</summary>
+    internal Func<TimeSpan> ScanClock { get; set; } = () => System.Diagnostics.Stopwatch.GetElapsedTime(0);
 
     internal ChoiceCards KindCards => _kind;
 
@@ -150,7 +170,7 @@ internal sealed class ProductForm : UserControl
         }, F("„{0}“ ist gelöscht.", "“{0}” is deleted.", product.Name));
     }
 
-    public void Load(ListKey key, Guid? id, Guid? category = null)
+    public void Load(ListKey key, Guid? id, Guid? category = null, string? barcode = null)
     {
         _isLoading = true;
         _key = key;
@@ -169,6 +189,15 @@ internal sealed class ProductForm : UserControl
         _frame.Subtitle = F("An „{0}“", "At “{0}”", list.Name);
         _name.Text = product?.Name ?? "";
         _price.Text = product is null ? "" : Money.Plain(product.PriceCents, _currency, MatLanguage.Code);
+        // a new product gets the rate of the one made last here, and only then: TapSale never proposes one nobody typed
+        var rate = product is null ? ListService.RateForNew(key) : product.TaxRate;
+        _tax.Text = rate is { } percent ? TaxRates.Plain(percent, MatLanguage.Code) : "";
+        _barcode.Text = product?.Barcode ?? barcode ?? "";
+        _tax.IsEnabled = list.Connection.CanTax;
+        _barcode.IsEnabled = list.Connection.CanBarcode;
+        var update = T("Dafür braucht dieser Server ein Update.", "This server needs an update for this.");
+        _taxField.Hint = list.Connection.CanTax ? T("Die Steuer im Preis, sie steht auf dem Beleg. Lass das Feld leer, wenn du keine Umsatzsteuer ausweist, etwa als Kleinunternehmer.", "The tax inside the price; it stands on the receipt. Leave it empty if you charge no VAT, for example as a small business.") : update;
+        _barcodeField.Hint = list.Connection.CanBarcode ? T("Scannen oder eintippen. An der Kasse findet ein Scanner damit das Produkt.", "Scan or type it. At the till a scanner then finds the product.") : update;
         _kind.SelectedKey = ((int)(product?.Kind ?? ProductKind.Product)).ToString(System.Globalization.CultureInfo.InvariantCulture);
         var look = _categories.FirstOrDefault(existing => existing.Id == category);
         _color.Selected = product?.Color ?? look?.Color ?? Limits.DefaultColor;
@@ -267,7 +296,7 @@ internal sealed class ProductForm : UserControl
         try
         {
             var category = _category.SelectedIndex > 0 ? _categories[_category.SelectedIndex - 1].Id : (Guid?)null;
-            var saved = ListService.SaveProduct(_key, _id, new ProductInput(_name.Text ?? "", _price.Text ?? "", Kind, category, _color.Selected, _icon.Selected, _active.IsChecked == true));
+            var saved = ListService.SaveProduct(_key, _id, new ProductInput(_name.Text ?? "", _price.Text ?? "", Kind, category, _color.Selected, _icon.Selected, _active.IsChecked == true, _tax.Text ?? "", _barcode.Text ?? ""));
             _id = saved.Id; // when the picture is refused, the product is there already: saving again changes it
             if (_newPicture is { } picture)
             {

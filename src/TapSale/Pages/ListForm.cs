@@ -16,7 +16,7 @@ namespace TapSale.Pages;
 /// </summary>
 internal sealed class ListForm : UserControl
 {
-    public const string GeneralTab = "general", ProductsTab = "products", CategoriesTab = "categories", ShareTab = "share";
+    public const string GeneralTab = "general", ProductsTab = "products", CategoriesTab = "categories", ReceiptTab = "receipt", ShareTab = "share";
 
     private readonly PageFrame _frame = new(T("Neue Verkaufsliste", "New sale list"));
     private readonly FormFields _fields = new();
@@ -24,7 +24,12 @@ internal sealed class ListForm : UserControl
     private readonly TabItem _generalTab = new() { Header = T("Allgemein", "General") };
     private readonly TabItem _productsTab = new() { Header = T("Produkte", "Products") };
     private readonly TabItem _categoriesTab = new() { Header = T("Kategorien", "Categories") };
+    private readonly TabItem _receiptTab = new() { Header = T("Beleg", "Receipt") };
     private readonly TabItem _shareTab = new() { Header = T("Teilen", "Share") };
+    private readonly TextBox _header = Lines();
+    private readonly TextBox _footer = Lines();
+    private readonly TextBlock _receiptNote = new() { TextWrapping = Avalonia.Media.TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12) };
+    private readonly PaperView _paper = new();
     private readonly TextBox _name = new() { MaxLength = Limits.ListName };
     private readonly ComboBox _connection = new() { MinWidth = 320 };
     private readonly MatFormField _connectionField;
@@ -170,8 +175,13 @@ internal sealed class ListForm : UserControl
         ActionBar.SetSeparated(_deleteCategory, true);
         _categoriesTab.Content = TableTab(_categories, new ActionBar { Children = { _addCategory, _editCategory, _deleteCategory } }, null);
         _shareTab.Content = _members;
+        AutomationProperties.SetName(_header, T("Oben auf dem Beleg", "At the top of the receipt"));
+        AutomationProperties.SetName(_footer, T("Unten auf dem Beleg", "At the bottom of the receipt"));
+        _header.TextChanged += (_, _) => ShowPaper();
+        _footer.TextChanged += (_, _) => ShowPaper();
+        _receiptTab.Content = ReceiptTabContent();
 
-        foreach (var tab in new[] { _generalTab, _productsTab, _categoriesTab, _shareTab })
+        foreach (var tab in new[] { _generalTab, _productsTab, _categoriesTab, _receiptTab, _shareTab })
         {
             _tabs.Items.Add(tab);
         }
@@ -198,6 +208,10 @@ internal sealed class ListForm : UserControl
     internal string CurrencyNote => _currencyField.Hint ?? "";
 
     internal ChoiceCards ModeCards => _mode;
+
+    internal TextBox HeaderBox => _header;
+
+    internal TextBox FooterBox => _footer;
 
     internal Button SaveButton => _save;
 
@@ -243,7 +257,9 @@ internal sealed class ListForm : UserControl
         ShowCurrencies();
         _name.Text = entry?.Name ?? "";
         _mode.SelectedKey = (entry?.List.CategoryDisplayMode ?? CategoryDisplayMode.Filter).ToString().ToLowerInvariant();
-        _tabs.SelectedItem = tab switch { ProductsTab => _productsTab, CategoriesTab => _categoriesTab, ShareTab => _shareTab, _ => _generalTab };
+        _tabs.SelectedItem = tab switch { ProductsTab => _productsTab, CategoriesTab => _categoriesTab, ReceiptTab => _receiptTab, ShareTab => _shareTab, _ => _generalTab };
+        _header.Text = entry?.List.ReceiptHeader ?? "";
+        _footer.Text = entry?.List.ReceiptFooter ?? "";
         _members.Load(key);
         Refresh();
         ShowFooter();
@@ -289,8 +305,14 @@ internal sealed class ListForm : UserControl
         _frame.TitleText.Text = entry?.Name ?? T("Neue Verkaufsliste", "New sale list");
         _frame.Subtitle = entry is null ? T("Gib ihr einen Namen. Danach legst du die Produkte an.", "Give it a name. Then you add the products.")
             : $"{ConnectionService.NameOf(entry.Connection)} · {DomainTexts.Role(entry.List.Role, MatLanguage.Code)}{(entry.List.IsActive ? "" : $" · {T("archiviert", "archived")}")}";
-        _productsTab.IsEnabled = _categoriesTab.IsEnabled = _shareTab.IsEnabled = entry is not null;
+        _productsTab.IsEnabled = _categoriesTab.IsEnabled = _receiptTab.IsEnabled = _shareTab.IsEnabled = entry is not null;
         _name.IsEnabled = _mode.IsEnabled = _save.IsEnabled = canEdit;
+        var canReceipt = entry?.Connection.CanReceipt != false;
+        _header.IsEnabled = _footer.IsEnabled = canEdit && canReceipt;
+        _receiptNote.Text = canReceipt
+            ? T("Den Beleg druckst du an der Kasse oder bei einem Verkauf. Den Drucker wählst du in den Einstellungen unter „Belege“.", "You print the receipt at the till or at a sale. The printer is chosen in the settings under “Receipts”.")
+            : T("Dieser Server kennt noch keine Texte für Belege. Dafür braucht er ein Update.", "This server does not know texts for receipts yet. It needs an update for this.");
+        ShowPaper();
         _delete.IsVisible = entry is not null && AccessPolicy.May(entry, AccessPolicy.ListAction.Delete);
         _products.CanReorder = _categories.CanReorder = entry is not null && canEdit;
         if (entry is not null)
@@ -317,7 +339,7 @@ internal sealed class ListForm : UserControl
         _deleteCategory.IsEnabled = _categories.SelectedItem is not null;
     }
 
-    private void ShowFooter() => _generalActions.IsVisible = _tabs.SelectedItem == _generalTab;
+    private void ShowFooter() => _generalActions.IsVisible = _tabs.SelectedItem == _generalTab || _tabs.SelectedItem == _receiptTab;
 
     private void Save()
     {
@@ -328,7 +350,7 @@ internal sealed class ListForm : UserControl
         {
             if (_key is { } key)
             {
-                ListService.Update(key, _name.Text ?? "", mode, ListService.Get(key).List.IsActive, ChosenCurrency);
+                ListService.Update(key, _name.Text ?? "", mode, ListService.Get(key).List.IsActive, ChosenCurrency, ListService.Get(key).Connection.CanReceipt ? Texts : null);
                 _wanted = ListService.Get(key).List.Currency;
                 ShowCurrencies();
                 _frame.Message.Show(T("Gespeichert.", "Saved."), InfoSeverity.Success);
@@ -351,6 +373,40 @@ internal sealed class ListForm : UserControl
             {
                 _frame.Message.Show(exception.Message, InfoSeverity.Error);
             }
+        }
+    }
+
+    /// <summary>A field for the lines of a receipt.</summary>
+    private static TextBox Lines() => new() { AcceptsReturn = true, Height = 104, MaxLength = Limits.ReceiptText, TextWrapping = Avalonia.Media.TextWrapping.Wrap, VerticalContentAlignment = VerticalAlignment.Top };
+
+    private ReceiptTexts Texts => new(_header.Text, _footer.Text);
+
+    private ScrollViewer ReceiptTabContent()
+    {
+        var form = new StackPanel
+        {
+            Spacing = 4,
+            Children =
+            {
+                _receiptNote.Themed("MatText.Muted"),
+                _fields.Add(nameof(SaleList.ReceiptHeader), T("Oben auf dem Beleg", "At the top"), _header, T("Wer verkauft: Name, Anschrift, Steuernummer. Je eine Zeile. Leer: der Name der Liste.", "Who sells: name, address, tax number. One line each. Empty: the name of the list."), _receiptTab),
+                _fields.Add(nameof(SaleList.ReceiptFooter), T("Unten auf dem Beleg", "At the bottom"), _footer, T("Zum Beispiel „Danke für deinen Besuch!“.", "For example “Thank you for coming!”."), _receiptTab),
+            },
+        };
+        var side = new StackPanel { Spacing = 10, Children = { new TextBlock { Text = T("So sieht der Beleg aus", "How the receipt looks") }.Themed("MatText.Muted"), _paper } };
+        return new ScrollViewer
+        {
+            HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
+            Content = new Grid { ColumnDefinitions = [new ColumnDefinition(GridLength.Star) { MaxWidth = 620 }, new ColumnDefinition(36, GridUnitType.Pixel), new ColumnDefinition(GridLength.Auto)], Margin = new Thickness(0, 14, 14, 14), Children = { form, Ui.Cell(side, 0, 2) } },
+        };
+    }
+
+    /// <summary>The paper with the texts as they are typed.</summary>
+    private void ShowPaper()
+    {
+        if (_key is { } key && ListService.Find(key) is { } entry)
+        {
+            _paper.Show(PrintService.PreviewRows(entry, Texts));
         }
     }
 

@@ -18,7 +18,7 @@ public static class SampleData
         var now = Moments.Clean(AppClock.UtcNow);
         var anna = new PersonName { Id = "p-anna", Name = "Anna Berger" };
         var ben = new PersonName { Id = "p-ben", Name = "Ben Koch" };
-        string[] features = ["share", "images", "wait", "currency"];
+        string[] features = ["share", "images", "wait", "currency", "tax", "barcode", "receipt"];
         var cloud = new Connection
         {
             Id = Id(1), Kind = ConnectionKind.MatCloud, ServerUrl = Connection.DefaultCloudUrl, PersonId = anna.Id, PersonName = anna.Name, Email = "anna@example.com",
@@ -67,21 +67,23 @@ public static class SampleData
             MemberCount = 2,
             Revision = 1,
             UpdatedAt = now.AddDays(-2),
+            ReceiptHeader = T("Musikverein Harmonie e. V.\nAm Festplatz 1, 12345 Musterstadt", "Harmony Music Club\n1 Fairground Lane, Sampleton"),
+            ReceiptFooter = T("Danke für deinen Besuch!", "Thank you for coming!"),
             Categories = [drinks, food, sweets, deposit],
             Products =
             [
-                Product(201, T("Cola 0,5 l", "Cola 0.5 l"), 300, drinks, "#BC3C3C", "drink", 10),
-                Product(202, T("Bier 0,5 l", "Beer 0.5 l"), 350, drinks, "#C98A1B", "beer", 20),
-                Product(203, T("Wasser 0,5 l", "Water 0.5 l"), 200, drinks, "#2F9BBF", "drink", 30),
-                Product(204, T("Kaffee", "Coffee"), 180, drinks, "#8A5A3C", "coffee", 40),
-                Product(205, T("Weinschorle", "Wine spritzer"), 400, drinks, "#7A5BC8", "wine", 50),
-                Product(206, T("Bratwurst im Brötchen", "Bratwurst in a roll"), 380, food, "#D9682B", "sausage", 60),
-                Product(207, T("Pommes", "Fries"), 320, food, "#C98A1B", "food", 70),
-                Product(208, T("Brezel", "Pretzel"), 150, food, "#8A5A3C", "snack", 80),
-                Product(209, T("Kuchen", "Cake"), 220, sweets, "#B04A8B", "dessert", 90),
-                Product(210, T("Eis, zwei Kugeln", "Ice cream, two scoops"), 260, sweets, "#4C6FD1", "icecream", 100),
-                Product(211, T("Becherpfand", "Cup deposit"), 200, deposit, "#167D6D", "deposit", 110, ProductKind.DepositCharge),
-                Product(212, T("Becher zurück", "Cup returned"), 200, deposit, "#6B7280", "deposit", 120, ProductKind.DepositReturn),
+                Product(201, T("Cola 0,5 l", "Cola 0.5 l"), 300, drinks, "#BC3C3C", "drink", 10, tax: 1900, barcode: "4012345678901"),
+                Product(202, T("Bier 0,5 l", "Beer 0.5 l"), 350, drinks, "#C98A1B", "beer", 20, tax: 1900),
+                Product(203, T("Wasser 0,5 l", "Water 0.5 l"), 200, drinks, "#2F9BBF", "drink", 30, tax: 1900),
+                Product(204, T("Kaffee", "Coffee"), 180, drinks, "#8A5A3C", "coffee", 40, tax: 1900),
+                Product(205, T("Weinschorle", "Wine spritzer"), 400, drinks, "#7A5BC8", "wine", 50, tax: 1900),
+                Product(206, T("Bratwurst im Brötchen", "Bratwurst in a roll"), 380, food, "#D9682B", "sausage", 60, tax: 700),
+                Product(207, T("Pommes", "Fries"), 320, food, "#C98A1B", "food", 70, tax: 700),
+                Product(208, T("Brezel", "Pretzel"), 150, food, "#8A5A3C", "snack", 80, tax: 700),
+                Product(209, T("Kuchen", "Cake"), 220, sweets, "#B04A8B", "dessert", 90, tax: 700),
+                Product(210, T("Eis, zwei Kugeln", "Ice cream, two scoops"), 260, sweets, "#4C6FD1", "icecream", 100, tax: 700),
+                Product(211, T("Becherpfand", "Cup deposit"), 200, deposit, "#167D6D", "deposit", 110, ProductKind.DepositCharge, 1900),
+                Product(212, T("Becher zurück", "Cup returned"), 200, deposit, "#6B7280", "deposit", 120, ProductKind.DepositReturn, 1900),
             ],
         };
     }
@@ -171,15 +173,15 @@ public static class SampleData
 
     private static SaleLine Line(Product product, int quantity) => new()
     {
-        ProductId = product.Id, VersionId = product.VersionId, Name = product.Name, Kind = product.Kind, PriceCents = product.PriceCents, Quantity = quantity,
+        ProductId = product.Id, VersionId = product.VersionId, Name = product.Name, Kind = product.Kind, PriceCents = product.PriceCents, TaxRate = product.TaxRate, Quantity = quantity,
         TotalCents = SaleRules.LineTotal(product.Kind, product.PriceCents, quantity),
     };
 
     private static Category Category(int number, string name, string color, string icon, int order) => new() { Id = Id(number), Name = name, Color = color, Icon = icon, SortOrder = order };
 
-    private static Product Product(int number, string name, long price, Category? category, string color, string icon, int order, ProductKind kind = ProductKind.Product) => new()
+    private static Product Product(int number, string name, long price, Category? category, string color, string icon, int order, ProductKind kind = ProductKind.Product, int? tax = null, string? barcode = null) => new()
     {
-        Id = Id(number), VersionId = Id(number + 5000), Name = name, PriceCents = price, Kind = kind, CategoryId = category?.Id, Color = color, Icon = icon, SortOrder = order,
+        Id = Id(number), VersionId = Id(number + 5000), Name = name, PriceCents = price, Kind = kind, CategoryId = category?.Id, Color = color, Icon = icon, SortOrder = order, TaxRate = tax, Barcode = barcode,
     };
 
     /// <summary>Ids that look like real ones (the number of a receipt is their beginning) and are the same every time.</summary>

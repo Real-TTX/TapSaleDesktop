@@ -7,8 +7,14 @@ namespace TapSale.Core.Business;
 /// <summary>What a person writes about a category.</summary>
 public sealed record CategoryInput(string Name, string Color, string Icon, bool IsActive = true);
 
-/// <summary>What a person writes about a product; the price as typed ("3,50" and "3.50" are the same).</summary>
-public sealed record ProductInput(string Name, string Price, ProductKind Kind, Guid? CategoryId, string Color, string Icon, bool IsActive = true);
+/// <summary>What stands at the head and the foot of the receipts of a list, as typed; an empty text is none.</summary>
+public sealed record ReceiptTexts(string? Header, string? Footer);
+
+/// <summary>
+/// What a person writes about a product; the price and the tax rate as typed ("3,50" and "3.50" are the same). <see cref="Tax"/> and <see cref="Barcode"/>: null stays as it is, an
+/// empty text is none. Nobody gets a rate they did not type (<see cref="TaxRates"/>).
+/// </summary>
+public sealed record ProductInput(string Name, string Price, ProductKind Kind, Guid? CategoryId, string Color, string Icon, bool IsActive = true, string? Tax = null, string? Barcode = null);
 
 /// <summary>
 /// The sale lists of every connection with their categories and products. A change is kept here together with its call in the outbox, in one transaction,
@@ -66,7 +72,7 @@ public static class ListService
     // ---- Lists -----------------------------------------------------------------------------------------------------
 
     /// <param name="currency">ISO 4217; null: the euro.</param>
-    public static ListEntry Create(Guid connectionId, string name, CategoryDisplayMode mode = CategoryDisplayMode.Filter, string? currency = null)
+    public static ListEntry Create(Guid connectionId, string name, CategoryDisplayMode mode = CategoryDisplayMode.Filter, string? currency = null, ReceiptTexts? receipt = null)
     {
         var clean = CleanName(name, Limits.ListName, nameof(SaleList.Name));
         var entry = Change(store =>
@@ -78,6 +84,8 @@ public static class ListService
                 Id = Guid.NewGuid(),
                 Name = clean,
                 Currency = CheckCurrency(currency ?? Currencies.Default, connection),
+                ReceiptHeader = Paper(receipt?.Header, nameof(SaleList.ReceiptHeader), connection),
+                ReceiptFooter = Paper(receipt?.Footer, nameof(SaleList.ReceiptFooter), connection),
                 CategoryDisplayMode = mode,
                 Owner = connection.Person,
                 UpdatedAt = Moments.Clean(AppClock.UtcNow),
@@ -90,8 +98,11 @@ public static class ListService
         return entry;
     }
 
-    /// <summary>The name, how the till shows the categories, whether the list is archived, and its currency (null: it stays; <see cref="CurrenciesOf"/>).</summary>
-    public static ListEntry Update(ListKey key, string name, CategoryDisplayMode mode, bool isActive, string? currency = null)
+    /// <summary>
+    /// The name, how the till shows the categories, whether the list is archived, its currency (null: it stays; <see cref="CurrenciesOf"/>) and the texts of its receipts (null:
+    /// they stay).
+    /// </summary>
+    public static ListEntry Update(ListKey key, string name, CategoryDisplayMode mode, bool isActive, string? currency = null, ReceiptTexts? receipt = null)
     {
         var clean = CleanName(name, Limits.ListName, nameof(SaleList.Name));
         return Edit(key, (store, entry) =>
@@ -107,9 +118,21 @@ public static class ListService
                     "The currency stays: something was sold or counted at this list, or its prices would need other decimals."), nameof(SaleList.Currency));
             }
 
-            var list = entry.List with { Name = clean, Currency = currency ?? entry.List.Currency, CategoryDisplayMode = mode, IsActive = isActive };
-            // the currency goes out only when it changed: another name must not bring back one that somebody else changed meanwhile
-            Enqueue(store, entry.Connection, OutboxKind.ListPut, list.Id, list.Id, InputOf(list) with { Currency = list.Currency == entry.List.Currency ? null : list.Currency });
+            var before = entry.List;
+            var list = before with { Name = clean, Currency = currency ?? before.Currency, CategoryDisplayMode = mode, IsActive = isActive };
+            if (receipt is not null)
+            {
+                list.ReceiptHeader = Paper(receipt.Header, nameof(SaleList.ReceiptHeader), entry.Connection);
+                list.ReceiptFooter = Paper(receipt.Footer, nameof(SaleList.ReceiptFooter), entry.Connection);
+            }
+
+            // what did not change is left out: another name must not bring back a currency or a text that somebody else changed meanwhile
+            Enqueue(store, entry.Connection, OutboxKind.ListPut, list.Id, list.Id, InputOf(list) with
+            {
+                Currency = list.Currency == before.Currency ? null : list.Currency,
+                ReceiptHeader = list.ReceiptHeader == before.ReceiptHeader ? null : list.ReceiptHeader ?? "",
+                ReceiptFooter = list.ReceiptFooter == before.ReceiptFooter ? null : list.ReceiptFooter ?? "",
+            });
             return list;
         });
     }
@@ -130,6 +153,35 @@ public static class ListService
     public static Currency CurrencyForNew() => Current?.Currency
         ?? (System.Globalization.CultureInfo.CurrentCulture is { IsNeutralCulture: false, Name: { Length: > 0 } name } ? Currencies.OfRegion(new System.Globalization.RegionInfo(name).TwoLetterISORegionName) : null)
         ?? Currencies.Of(null);
+
+    /// <summary>What a list uses that a host with these features would forget without a word; null: it can live there.</summary>
+    internal static string? Missing(SaleList list, IEnumerable<ProductVersion> versions, IReadOnlyCollection<string> features) =>
+        list.Currency != Currencies.Default && !features.Contains("currency") ? T("andere Währungen als den Euro", "currencies other than the euro")
+        : !features.Contains("tax") && (list.Products.Exists(product => product.TaxRate is not null) || versions.Any(version => version.TaxRate is not null)) ? T("Steuersätze", "tax rates")
+        : !features.Contains("barcode") && list.Products.Exists(product => product.Barcode is not null) ? T("Barcodes", "barcodes")
+        : !features.Contains("receipt") && (list.ReceiptHeader ?? list.ReceiptFooter) is not null ? T("Texte für Belege", "texts for receipts")
+        : null;
+
+    internal static BusinessException NeedsUpdate(Connection connection, string missing) =>
+        new(F("{0} kennt noch keine {1}. Dafür braucht der Server ein Update.", "{0} does not know {1} yet. The server needs an update for this.", ConnectionService.NameOf(connection), missing));
+
+    /// <summary>The head or foot of a receipt as it is kept: its lines, or null when there is none.</summary>
+    private static string? Paper(string? text, string field, Connection connection)
+    {
+        var lines = Limits.Lines(text);
+        if (lines.Count == 0)
+        {
+            return null;
+        }
+
+        var paper = string.Join('\n', lines);
+        if (lines.Count > Limits.ReceiptLines || paper.Length > Limits.ReceiptText)
+        {
+            throw new BusinessException(F("Höchstens {0} Zeilen und {1} Zeichen.", "At most {0} lines and {1} characters.", Limits.ReceiptLines, Limits.ReceiptText), field);
+        }
+
+        return connection.CanReceipt ? paper : throw new BusinessException(NeedsUpdate(connection, T("Texte für Belege", "texts for receipts")).Message, field);
+    }
 
     internal static BusinessException NoCurrencies(Connection connection) => new(F("{0} kennt nur Listen in Euro. Dafür braucht der Server ein Update.", "{0} only knows lists in euros. The server needs an update for this.",
         ConnectionService.NameOf(connection)), nameof(SaleList.Currency));
@@ -204,10 +256,18 @@ public static class ListService
             var connection = store.FindConnection(target) ?? throw Unknown();
             AccessPolicy.EnsureConnectionAllowed(connection.Kind);
             var categories = source.List.Categories.ToDictionary(category => category.Id, _ => Guid.NewGuid());
+            if (!connection.IsLocal && Missing(source.List, [], connection.Features) is { } missing)
+            {
+                throw NeedsUpdate(connection, missing);
+            }
+
             var list = new SaleList
             {
                 Id = Guid.NewGuid(),
                 Name = clean,
+                Currency = source.List.Currency,
+                ReceiptHeader = source.List.ReceiptHeader,
+                ReceiptFooter = source.List.ReceiptFooter,
                 CategoryDisplayMode = source.List.CategoryDisplayMode,
                 Owner = connection.Person,
                 UpdatedAt = Moments.Clean(AppClock.UtcNow),
@@ -229,7 +289,7 @@ public static class ListService
                     ImageId = null,
                 };
                 var bytes = product.ImageId is { } image ? store.Image(key.ConnectionId, image) : null;
-                Enqueue(store, connection, OutboxKind.ProductPut, list.Id, duplicate.Id, duplicate);
+                EnqueueProduct(store, connection, list.Id, duplicate);
                 list.Products.Add(bytes is null ? duplicate : KeepImage(store, connection, list.Id, duplicate, bytes));
             }
 
@@ -283,8 +343,11 @@ public static class ListService
 
     // ---- Products --------------------------------------------------------------------------------------------------
 
+    /// <summary>The tax rate the form of a new product begins with: that of the product made last at this list, else none.</summary>
+    public static int? RateForNew(ListKey key) => Find(key) is { } entry && entry.Connection.CanTax ? ProductsOf(entry.List, withArchived: true).MaxBy(product => product.SortOrder)?.TaxRate : null;
+
     /// <summary>
-    /// Makes a product (<paramref name="id"/> null) or changes one. Another name, price or kind is a new version; everything else keeps it, so what was sold
+    /// Makes a product (<paramref name="id"/> null) or changes one. Another name, price, kind or tax rate is a new version; everything else keeps it, so what was sold
     /// stays as it was sold.
     /// </summary>
     public static Product SaveProduct(ListKey key, Guid? id, ProductInput input)
@@ -301,6 +364,21 @@ public static class ListService
                     : F("Das ist kein Preis. So geht es: {0}", "That is not a price. Like this: {0}", Money.Plain(entry.Currency.Digits == 3 ? 3500 : 350, entry.Currency, CoreLanguage.Code)), nameof(Product.PriceCents));
             }
 
+            var before = id is { } known ? list.Products.FirstOrDefault(product => product.Id == known) ?? throw Gone() : null;
+            var rate = before?.TaxRate;
+            if (input.Tax is not null && !TaxRates.TryParse(input.Tax, out rate))
+            {
+                throw new BusinessException(F("Bitte Prozent angeben, zum Beispiel 19 oder {0}.", "Please enter percent, like 19 or {0}.", TaxRates.Plain(810, CoreLanguage.Code)), nameof(Product.TaxRate));
+            }
+
+            if (rate is not null && rate != before?.TaxRate && !entry.Connection.CanTax)
+            {
+                throw new BusinessException(NeedsUpdate(entry.Connection, T("Steuersätze", "tax rates")).Message, nameof(Product.TaxRate));
+            }
+
+            var code = input.Barcode is null ? before?.Barcode : Barcodes.Clean(input.Barcode) is { Length: > 0 } typed ? typed : null;
+            CheckBarcode(entry, code, before, input.IsActive);
+
             if (!Enum.IsDefined(input.Kind))
             {
                 throw new BusinessException(T("Diese Art gibt es nicht.", "This kind does not exist."), nameof(Product.Kind));
@@ -311,22 +389,40 @@ public static class ListService
                 throw new BusinessException(T("Diese Kategorie gibt es nicht mehr.", "This category no longer exists."), nameof(Product.CategoryId));
             }
 
-            var before = id is { } known ? list.Products.FirstOrDefault(product => product.Id == known) ?? throw Gone() : null;
             saved = (before ?? new Product { Id = Guid.NewGuid(), SortOrder = NextOrder(list.Products.Select(product => product.SortOrder)) }) with
             {
-                VersionId = before is not null && before.Version().IsSameAs(name, price, input.Kind) ? before.VersionId : Guid.NewGuid(),
+                VersionId = before is not null && before.Version().IsSameAs(name, price, input.Kind, rate) ? before.VersionId : Guid.NewGuid(),
                 Name = name,
                 PriceCents = price,
                 Kind = input.Kind,
+                TaxRate = rate,
+                Barcode = code,
                 CategoryId = input.CategoryId,
                 Color = CheckColor(input.Color),
                 Icon = CheckIcon(input.Icon),
                 IsActive = input.IsActive,
             };
-            Enqueue(store, entry.Connection, OutboxKind.ProductPut, list.Id, saved.Id, saved);
+            EnqueueProduct(store, entry.Connection, list.Id, saved);
             return list with { Products = [.. list.Products.Where(product => product.Id != saved.Id), saved] };
         });
         return saved!;
+    }
+
+    private static void CheckBarcode(ListEntry entry, string? code, Product? before, bool isActive)
+    {
+        if (code is null || (code == before?.Barcode && isActive == before.IsActive))
+        {
+            return;
+        }
+
+        var problem = !Barcodes.IsValid(code) ? F("Ein Barcode hat höchstens {0} Buchstaben, Ziffern oder Zeichen, ohne Umlaute.", "A barcode has at most {0} letters, digits or signs, without umlauts.", Barcodes.MaxLength)
+            : !entry.Connection.CanBarcode ? NeedsUpdate(entry.Connection, T("Barcodes", "barcodes")).Message
+            : isActive && Barcodes.Other(entry.List.Products, code, before?.Id ?? Guid.Empty) is { } other ? F("Diesen Barcode hat schon „{0}“.", "“{0}” already has this barcode.", other.Name)
+            : null;
+        if (problem is not null)
+        {
+            throw new BusinessException(problem, nameof(Product.Barcode));
+        }
     }
 
     public static Product SetProductArchived(ListKey key, Guid id, bool archived)
@@ -417,7 +513,11 @@ public static class ListService
     internal static ListEntry? Find(StoreSession store, ListKey key) =>
         store.FindConnection(key.ConnectionId) is { } connection && store.FindList(key) is { } list ? new ListEntry(connection, list) : null;
 
-    internal static ListInput InputOf(SaleList list) => new() { Name = list.Name, Currency = list.Currency, CategoryDisplayMode = list.CategoryDisplayMode, IsActive = list.IsActive };
+    internal static ListInput InputOf(SaleList list) => new() { Name = list.Name, Currency = list.Currency, ReceiptHeader = list.ReceiptHeader, ReceiptFooter = list.ReceiptFooter, CategoryDisplayMode = list.CategoryDisplayMode, IsActive = list.IsActive };
+
+    /// <summary>A product goes out saying also what it does not have: left out, the host would keep what it knows (an app from before knows neither rate nor barcode).</summary>
+    internal static void EnqueueProduct(StoreSession store, Connection connection, Guid listId, Product product) =>
+        Enqueue(store, connection, OutboxKind.ProductPut, listId, product.Id, product with { TaxRate = product.TaxRate ?? TaxRates.None, Barcode = product.Barcode ?? "" });
 
     /// <summary>Writes the call into the outbox; "Dieser Computer" has none.</summary>
     internal static void Enqueue<T>(StoreSession store, Connection connection, OutboxKind kind, Guid listId, Guid recordId, T body)

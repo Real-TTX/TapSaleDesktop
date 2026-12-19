@@ -43,7 +43,7 @@ public sealed record Connection
     /// <summary>The IANA time zone of the person: a day of a report is a day there. Empty: this computer's.</summary>
     public string TimeZone { get; init; } = "";
 
-    /// <summary>What the host can: <c>share</c>, <c>images</c>, <c>wait</c>, <c>currency</c>.</summary>
+    /// <summary>What the host can: <c>share</c>, <c>images</c>, <c>wait</c>, <c>currency</c>, <c>tax</c>, <c>barcode</c>, <c>receipt</c>.</summary>
     public IReadOnlyList<string> Features { get; init; } = [];
 
     public int SalesPerBatch { get; init; } = Limits.SalesPerBatch;
@@ -66,6 +66,13 @@ public sealed record Connection
 
     /// <summary>A list here may have another currency than the euro; a server from before would make it one in euros without a word.</summary>
     public bool CanCurrency => IsLocal || Can("currency");
+
+    /// <summary>Whether a tax rate, a barcode and the texts of a receipt stay there: a server from before would forget them without a word.</summary>
+    public bool CanTax => IsLocal || Can("tax");
+
+    public bool CanBarcode => IsLocal || Can("barcode");
+
+    public bool CanReceipt => IsLocal || Can("receipt");
 
     /// <summary>The person as the records name them.</summary>
     public PersonName Person => new() { Id = PersonId, Name = PersonName };

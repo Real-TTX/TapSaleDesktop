@@ -114,6 +114,7 @@ public partial class MainWindow : MatWindow
             SettingsService.Changed -= OnSettingsChanged;
             UpdateCoordinator.Checked -= OnUpdateChecked;
         };
+        _scanner.Beginning += (_, _) => _till.BeginScan();
         WireForms();
         ShowTill();
         RefreshState();
@@ -276,9 +277,10 @@ public partial class MainWindow : MatWindow
         Push(_listForm.Value);
     }
 
-    public void ShowProductForm(ListKey key, Guid? id)
+    /// <param name="barcode">A code nobody knew at the till: the new product gets it.</param>
+    public void ShowProductForm(ListKey key, Guid? id, string? barcode = null)
     {
-        _productForm.Value.Load(key, id);
+        _productForm.Value.Load(key, id, barcode: barcode);
         Push(_productForm.Value);
     }
 
@@ -452,11 +454,25 @@ public partial class MainWindow : MatWindow
 
     // ---- Keys ----------------------------------------------------------------------------------------------------------
 
+    private readonly ScanReader _scanner = new();
+
+    /// <summary>The clock of the scanner (tests type at their own speed).</summary>
+    internal Func<TimeSpan> ScanClock { get; set; } = () => System.Diagnostics.Stopwatch.GetElapsedTime(0);
+
+    private TimeSpan ScanTime => ScanClock();
+
     private bool IsTyping => FocusManager?.GetFocusedElement() is TextBox;
 
     private void OnPreviewKeyDown(object? sender, KeyEventArgs e)
     {
         LastActivity = DateTime.UtcNow;
+        if (e is { Key: Key.Enter, KeyModifiers: KeyModifiers.None } && PageHost.Content == _till && _scanner.End(ScanTime) is { } code)
+        {
+            _till.Scan(code);
+            e.Handled = true;
+            return;
+        }
+
         var withCommand = e.KeyModifiers.HasFlag(Ui.CommandKey.Modifier);
         if (OperatingSystem.IsMacOS() && e is { Key: Key.F, KeyModifiers: KeyModifiers.Control | KeyModifiers.Meta })
         {
@@ -518,7 +534,13 @@ public partial class MainWindow : MatWindow
 
     private void OnPreviewTextInput(object? sender, TextInputEventArgs e)
     {
-        if (PageHost.Content == _till && !IsTyping && _till.HandleText(e.Text))
+        if (PageHost.Content != _till)
+        {
+            return;
+        }
+
+        _scanner.Type(e.Text, ScanTime);
+        if (!IsTyping && _till.HandleText(e.Text))
         {
             e.Handled = true;
         }

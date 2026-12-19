@@ -8,6 +8,7 @@ using MatDesktop;
 using TapSale.Core.Business;
 using TapSale.Core.Infrastructure;
 using TapSale.Core.Models;
+using TapSale.Printing;
 using TrayIcon = TapSale.Tray.TrayIcon;
 
 namespace TapSale;
@@ -44,6 +45,7 @@ public partial class App : Application
 
         // German or English (the system, or the setting Language): MatDesktop's texts, the windows and the core library follow this one choice.
         ApplyLanguage(LanguageForTests ?? SettingsService.Get().Language);
+        PrintService.Drawer = (rows, width) => new ReceiptSheet(rows, width);
         // the icon of every window (MatWindow.DefaultIcon): the main window, the dialogs, the setup
         MatTheme.Install(this, new MatThemeOptions(Accent) { Icon = Ui.AppIcon });
         // the menu of the program on macOS (instead of "About Avalonia"): Über TapSale = the About page, Einstellungen … = the settings page, TapSale beenden = the tray's Beenden (the window only hides on closing)

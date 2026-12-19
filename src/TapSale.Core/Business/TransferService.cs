@@ -33,10 +33,14 @@ public static class TransferService
         try
         {
             using var client = AppApiClient.Create(target.Kind, target.ServerUrl, token);
-            if (source.List.Currency != Currencies.Default && !target.CanCurrency && !(await client.MeAsync(ct)).Features.Contains("currency"))
+            if (ListService.Missing(source.List, TapSaleStore.Read(store => store.Versions(key)), target.Features) is not null)
             {
-                // it would take the list and make it one in euros
-                throw ListService.NoCurrencies(target);
+                // perhaps it got its update meanwhile; else it would take the list and forget what it does not know
+                var features = (await client.MeAsync(ct)).Features;
+                if (ListService.Missing(source.List, TapSaleStore.Read(store => store.Versions(key)), features) is { } missing)
+                {
+                    throw ListService.NeedsUpdate(target, missing);
+                }
             }
 
             await client.PutListAsync(key.ListId, ListService.InputOf(source.List), ct);
@@ -88,19 +92,20 @@ public static class TransferService
             }
 
             store.SaveVersion(to, version);
-            ListService.Enqueue(store, connection, OutboxKind.ProductPut, list.Id, version.ProductId, (product ?? new Product { Id = version.ProductId, IsActive = false }) with
+            ListService.EnqueueProduct(store, connection, list.Id, (product ?? new Product { Id = version.ProductId, IsActive = false }) with
             {
                 VersionId = version.Id,
                 Name = version.Name,
                 PriceCents = version.PriceCents,
                 Kind = version.Kind,
+                TaxRate = version.TaxRate,
                 ImageId = null,
             });
         }
 
         foreach (var product in ListService.ProductsOf(list, withArchived: true))
         {
-            ListService.Enqueue(store, connection, OutboxKind.ProductPut, list.Id, product.Id, product with { ImageId = null });
+            ListService.EnqueueProduct(store, connection, list.Id, product with { ImageId = null });
         }
 
         list = list with

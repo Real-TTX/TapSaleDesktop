@@ -7,6 +7,7 @@ using MatDesktop;
 using TapSale.Core.Business;
 using TapSale.Core.Infrastructure;
 using TapSale.Core.Models;
+using TapSale.Core.Printing;
 using TapSale.Pages;
 
 namespace TapSale;
@@ -40,14 +41,14 @@ internal static class Snapshot
 
     private static readonly string[] Themes = ["light", "dark"];
 
-    private static readonly string[] SettingsTabs = [SettingsPage.GeneralTab, SettingsPage.TillTab, SettingsPage.ConnectionsTab, SettingsPage.UpdatesTab, SettingsPage.AdvancedTab];
+    private static readonly string[] SettingsTabs = [SettingsPage.GeneralTab, SettingsPage.TillTab, SettingsPage.ReceiptsTab, SettingsPage.ConnectionsTab, SettingsPage.UpdatesTab, SettingsPage.AdvancedTab];
 
     private static readonly string[] ThemedPictures =
     [
         "setup-welcome", "setup-options", "setup-progress", "setup-finish", "setup-update", "setup-uninstall",
         "welcome", "connect-code",
         "till", "till-order", "till-list", "till-sections", "till-drilldown", "till-payment", "till-payout", "till-change", "till-shift-open", "till-shift-close", "till-fullscreen", "till-narrow",
-        "sales", "sale", "report", "lists", "list-general", "list-products", "list-categories", "list-share", "product-form", "category-form", "refused",
+        "sales", "sale", "report", "lists", "list-general", "list-products", "list-categories", "list-receipt", "list-share", "product-form", "category-form", "refused",
         .. SettingsTabs.Select(tab => $"settings-{tab}"),
         "about", "toast",
     ];
@@ -339,6 +340,8 @@ internal static class Snapshot
         Shot("list-products");
         window.ListForm.SelectTab(ListForm.CategoriesTab);
         Shot("list-categories");
+        window.ListForm.SelectTab(ListForm.ReceiptTab);
+        Shot("list-receipt");
         window.ListForm.SelectTab(ListForm.ShareTab);
         Settle(window, waitLonger: true);
         window.ListForm.Members.ShowForSnapshot(
@@ -453,6 +456,7 @@ internal static class Snapshot
         AppClock.Pin(Moment);
         AppInfo.Pin(Version, Channel, buildNumber: 0, MachineName);
         AutostartService.UseInMemoryEntry(true);
+        PrintService.System = new SamplePrinterSystem(); // no printer of this machine in a picture
         TokenStore.UseMemoryForTests(true);
         SyncService.RunsInBackground = false;
         AccessPolicy.UsePolicyReaderForTests(_ => false);
@@ -462,6 +466,7 @@ internal static class Snapshot
             TokenStore.UseMemoryForTests(false);
             SyncService.RunsInBackground = true;
             AutostartService.UseInMemoryEntry(null);
+            PrintService.System = null;
             AppInfo.Pin(null);
             AppClock.Pin(null);
             IsDrawing = false;

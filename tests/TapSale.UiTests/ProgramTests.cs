@@ -134,10 +134,10 @@ public sealed partial class ProgramTests : IDisposable
     [Fact]
     public void No_window_writes_a_colour_of_its_own()
     {
-        // the colours a person chose for a product are data: ProductParts.DataBrush is the one place that makes a brush of them
+        // the colours a person chose for a product are data: ProductParts.DataBrush is the one place that makes a brush of them; paper is white in both looks (PaperView)
         var literal = new Regex(@"#[0-9A-Fa-f]{6}\b|#[0-9A-Fa-f]{8}\b|\bColor\.(Parse|FromRgb|FromArgb)|\bColors\.\w+|\bBrushes\.\w+");
         Assert.Empty(Sources("TapSale").SelectMany(file => File.ReadAllLines(file).Select((line, index) => (file, line, index)))
-            .Where(item => literal.IsMatch(item.line) && Path.GetFileName(item.file) is not ("ProductParts.cs" or "SelfTest.cs") && !item.line.Contains("public const string Accent", StringComparison.Ordinal))
+            .Where(item => literal.IsMatch(item.line) && Path.GetFileName(item.file) is not ("ProductParts.cs" or "PaperView.cs" or "SelfTest.cs") && !item.line.Contains("public const string Accent", StringComparison.Ordinal))
             .Select(item => $"{Path.GetFileName(item.file)}:{item.index + 1}: {item.line.Trim()}"));
     }
 

@@ -3,7 +3,7 @@
              xmlns:mat="using:MatDesktop"
              xmlns:controls="using:TapSale.Controls"
              x:Class="TapSale.Pages.SettingsPage">
-  <!-- Settings in tabs: Allgemein | Kasse | Verbindungen | Updates | Erweitert. A switch applies at once (like macOS). -->
+  <!-- Settings in tabs: Allgemein | Kasse | Belege | Verbindungen | Updates | Erweitert. A switch applies at once (like macOS). -->
   <Border Background="{DynamicResource Mat.Surface}">
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
       <Grid Margin="36,28,36,28">
@@ -70,6 +70,32 @@
               <Border Theme="{StaticResource MatCard}" Padding="18,12" MaxWidth="640" HorizontalAlignment="Left">
                 <StackPanel x:Name="KeysPanel" Spacing="9" />
               </Border>
+            </StackPanel>
+          </TabItem>
+
+          <!-- ===== Receipts ===== -->
+          <TabItem x:Name="ReceiptsTabItem" Header="{mat:T Belege, Receipts}">
+            <StackPanel>
+              <mat:MatSettingRow Title="{mat:T Drucker, Printer}" Description="{mat:T 'Jeder Drucker dieses Computers, auch ein Bondrucker mit seinem Treiber.', 'Any printer of this computer, also a receipt printer with its driver.'}">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <ComboBox x:Name="PrinterChoice" MinWidth="260" MaxWidth="360" AutomationProperties.Name="{mat:T Drucker, Printer}" />
+                  <Button x:Name="TestPrintButton" Click="OnTestPrintClick">
+                    <controls:IconLabel Icon="print" Text="{mat:T Probedruck, 'Test print'}" />
+                  </Button>
+                </StackPanel>
+              </mat:MatSettingRow>
+              <mat:MatSettingRow Title="{mat:T Papier, Paper}" Description="{mat:T 'So breit wird der Beleg. „Automatisch“ nimmt, was der Drucker eingestellt hat; auf einem Blatt bleibt der Beleg schmal.', 'How wide the receipt is. “Automatic” takes what the printer is set to; on a sheet the receipt stays narrow.'}">
+                <ComboBox x:Name="PaperChoice" MinWidth="260" AutomationProperties.Name="{mat:T Papier, Paper}">
+                  <ComboBoxItem Content="{mat:T Automatisch, Automatic}" />
+                  <ComboBoxItem Content="{mat:T 'Rolle, 80 mm breit', 'Roll, 80 mm wide'}" />
+                  <ComboBoxItem Content="{mat:T 'Rolle, 58 mm breit', 'Roll, 58 mm wide'}" />
+                </ComboBox>
+              </mat:MatSettingRow>
+              <mat:MatSettingRow Title="{mat:T 'Nach jedem Verkauf drucken', 'Print after every sale'}" BorderThickness="0" Description="{mat:T 'Der Beleg kommt von selbst. Aus: Du druckst ihn an der Kasse mit einem Knopf, wenn ihn jemand möchte.', 'The receipt comes by itself. Off: you print it at the till with a button when somebody wants one.'}">
+                <ToggleSwitch x:Name="PrintEverySwitch" OnContent="" OffContent="" AutomationProperties.Name="{mat:T 'Nach jedem Verkauf drucken', 'Print after every sale'}" />
+              </mat:MatSettingRow>
+              <TextBlock Theme="{StaticResource MatText.Muted}" TextWrapping="Wrap" Margin="0,16,0,0"
+                         Text="{mat:T 'Was oben und unten auf dem Beleg steht, gehört zur Verkaufsliste: Verkaufslisten, Bearbeiten, Beleg.', 'What stands at the top and the bottom of a receipt belongs to the sale list: Sale lists, Edit, Receipt.'}" />
             </StackPanel>
           </TabItem>
 

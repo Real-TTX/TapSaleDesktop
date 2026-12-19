@@ -22,6 +22,8 @@ public sealed class InfoBar : Border
 {
     private readonly MatIcon _icon = new() { Size = 18, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 1, 10, 0) };
     private readonly SelectableTextBlock _text = new() { TextWrapping = TextWrapping.Wrap };
+    private readonly Button _action = new() { IsVisible = false, Margin = new Thickness(12, -4, -6, -4), VerticalAlignment = VerticalAlignment.Center };
+    private Action? _run;
 
     public InfoBar()
     {
@@ -32,7 +34,10 @@ public sealed class InfoBar : Border
         _text.Use(SelectableTextBlock.ForegroundProperty, "Mat.Text");
         var dock = new DockPanel();
         DockPanel.SetDock(_icon, Dock.Left);
+        DockPanel.SetDock(_action, Dock.Right);
+        _action.Click += (_, _) => _run?.Invoke();
         dock.Children.Add(_icon);
+        dock.Children.Add(_action);
         dock.Children.Add(_text);
         Child = dock;
     }
@@ -40,8 +45,22 @@ public sealed class InfoBar : Border
     /// <summary>The message shown (tests).</summary>
     public string? Text => _text.Text;
 
+    /// <summary>What can be done about it, at the right of the message; null when nothing is offered.</summary>
+    internal Button? Action => _action.IsVisible ? _action : null;
+
+    /// <summary>A message with a button.</summary>
+    public void Show(string message, InfoSeverity severity, string action, Action run)
+    {
+        Show(message, severity);
+        _action.Content = action;
+        _action.IsVisible = true;
+        _run = run;
+    }
+
     public void Show(string message, InfoSeverity severity)
     {
+        _action.IsVisible = false;
+        _run = null;
         var (state, icon) = severity switch
         {
             InfoSeverity.Success => ("Success", "check-circle"),

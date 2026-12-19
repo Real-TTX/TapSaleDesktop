@@ -47,12 +47,15 @@ src/TapSale.Core     (no UI)
                      connection: send, take lists, read feeds, pictures, wait) + OutboxSender, ListService (lists, categories, products, pictures), Cart +
                      SaleDraft, SaleService, ShiftService, ReportService, RefusedService, MemberService (online only), TransferService, CashEntry, ProductColors,
                      AccessPolicy (policies and roles), SampleData, SettingsService, UpdateService, InstallService, InstallerOptions, AutostartService, MacAppBundle
+                     PrintService (the receipt of a sale on a printer), ScanReader (a scanner is a keyboard that types faster than a person)
+  Printing/          IPrinterSystem: GdiPrinterSystem (Windows), CupsPrinterSystem (macOS, a PDF), SamplePrinterSystem (tests, pictures); IPrintSheet, PaperWidths
   MatCloud/          COPY of MatCloud's contract
 src/TapSale          the app: App (start, single instance, setup, tray, notifications), MainWindow (title bar with the list chooser, MatNav, page host with history, keys),
                      TrayBehavior, UpdateCoordinator, SelfTest, Snapshot, Ui
   Controls/          ProductTile, ProductParts (mark, data colours, pictures), TileGrid, Keypad, OverlayHost + OverlayDialog, PaymentDialog, ShiftDialog, MembersPanel,
                      PeriodPicker, LookChoice, DataTable (rows can be dragged), PageFrame, FormFields, EntryList …
   Pages/             TillPage, SalesPage + SalePage, ReportPage, ListsPage, ListForm, ProductForm + CategoryForm, RefusedPage, ConnectPage, SettingsPage, AboutPage
+  Printing/          ReceiptSheet: the rows of the domain's `Receipt` drawn with Skia, for the printer, the PDF and the screen (Controls/PaperView)
   MatDesktop/        COPY of MatDesktop 0.6.1
 ```
 
@@ -74,10 +77,17 @@ src/TapSale          the app: App (start, single instance, setup, tray, notifica
 - **An outbox belongs to one person.** Signing in as somebody else makes another connection; 401 only marks the connection signed out.
 - **Every permission check is in the business layer** (`AccessPolicy.EnsureMay`, `EnsureConnectionAllowed` …); the windows only leave out what is not allowed.
 - **Never call a service inside `TapSaleStore.Write/Read`** (they open a transaction of their own): work on the `StoreSession`.
-- Product versions: another name, price or kind is a new `versionId` (`ListService.SaveProduct`); everything else keeps it. Every version stays in the store: a transfer replays them.
+- Product versions: another name, price, kind or tax rate is a new `versionId` (`ListService.SaveProduct`); everything else keeps it. Every version stays in the store: a transfer replays them.
 - The order at the till follows the list (`Cart.Follow`) – but not while it is being paid: the customer pays what they were told.
 - **A list has one currency** (`ListEntry.Currency`): every amount names it (`Formats.Amount(cents, currency)`, `new CashEntry(currency)`), there is no default to forget. It is fixed
   once something was sold or counted (`ListService.CurrenciesOf`); a host without the feature `currency` gets lists in euros only (`Connection.CanCurrency`), also by a transfer.
+- **Tax rates, barcodes and the texts of a receipt** (TapSale docs/APP-API.md "Tax, barcode, receipt"): nobody gets a tax rate they did not type – who owes no VAT owes it as soon as a
+  receipt states one (§ 14c UStG); the form of a new product only proposes the rate of the product made last in that list (`ListService.RateForNew`). A product goes out with every field
+  (`ListService.EnqueueProduct`: -1 and "" take away, a field left out would change nothing), the texts of a receipt only when they changed. A host without the features `tax`,
+  `barcode`, `receipt` is not given them, also by a transfer or a copy (`ListService.Missing`).
+- **A scan never pays.** The window gives every character and the Enter to `ScanReader`; a code in the order adds its product, one that comes while the payment or the shift is open is
+  forgotten: the amount typed before it comes back and its Enter completes nothing (`OverlayDialog.BeginScan`, `ForgetScan`).
+- **A sale is booked before its receipt is printed**, and a printer without paper only leaves a message. The last line of every receipt says that there is no TSE; it stays.
 - Money only through the domain (`Money.TryParse`, `Money.Format`), totals through `SaleRules`, numbers of a report through `Report.Build`.
 - Days count in the time zone of the connection's person (`Connection.Zone`).
 - Tokens: `TokenStore` only, never in a log, a message or the outbox.
@@ -105,4 +115,5 @@ src/TapSale          the app: App (start, single instance, setup, tray, notifica
 - **Pictures** are made smaller before they are kept (640 px) and cached in the store; one that was chosen offline has an id of this computer until the host gave it its own.
 - **The icons of products are the emoji of the domain's set** (`ProductIcons`), so every client shows the same; they are drawn with normal weight (bold glyphs lose their colours).
 - **Tray standard** (13.12.2026): "Anwendung ins Tray minimieren" and the autostart are on by default; waiting sales are sent in the background.
-- Printing is not offered; a receipt can be copied as text.
+- **Printing goes through the printers of the system** (a receipt printer with its driver), never raw ESC/POS: the driver knows the width and where to cut, and the same code prints on A4.
+  The code is the family's (ThixPdf, ThixOffice), cut down to a receipt. `TAPSALE_PRINTS=<folder>` lets the UI tests print into files through GDI and as the PDF for CUPS.

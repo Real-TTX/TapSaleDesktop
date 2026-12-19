@@ -104,6 +104,10 @@ internal sealed class PaymentDialog : OverlayDialog
 
     public override bool HandleText(string? text) => !_draft.IsPayout && Keypad.HandleText(text);
 
+    public override void BeginScan() => Cash.Remember();
+
+    public override void ForgetScan() => Cash.Restore();
+
     /// <summary>Writes the sale and says so; a refusal of the business layer is shown and the dialog stays.</summary>
     public void Book()
     {

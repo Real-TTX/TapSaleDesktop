@@ -28,9 +28,9 @@ new ThixApp
     Name = "TapSale",
     Tagline = "Die Kasse für Vereine und Veranstaltungen",
     Description = "Produkte antippen, kassieren, Rückgeld sehen: die Kasse für Sommerfest, Vereinsheim und Basar, für Finger und Tastatur und " +
-                  "im Vollbild für eine feste Theke. Bezahlen mit Ziffernblock, Scheinen und „Passend“, Pfand und Pfandrückgabe, Schichten mit " +
+                  "im Vollbild für eine feste Theke. Bezahlen mit Ziffernblock, Scheinen und „Passend“, Pfand und Pfandrückgabe, Belege auf jedem Drucker, Barcode-Scanner, Steuersätze, Schichten mit " +
                   "gezähltem Geld und Differenz. Verkaufslisten mit Kategorien, Farben, Symbolen und Bildern, Verkäufe mit Storno und " +
-                  "CSV-Export, die Auswertung nach Produkt, Tag, Person und Schicht. Ein Verkauf liegt immer zuerst auf dem Computer, auch " +
+                  "CSV-Export, die Auswertung nach Produkt, Tag, Person, Steuersatz und Schicht. Ein Verkauf liegt immer zuerst auf dem Computer, auch " +
                   "ohne Internet. Ganz ohne Konto auf diesem Computer, oder in MatCloud bzw. auf einem eigenen TapSale-Server auf allen " +
                   "Geräten und mit anderen geteilt, als Verkäufer oder Verwalter. TapSale hat keine zertifizierte technische " +
                   "Sicherheitseinrichtung (TSE). Wer in Deutschland seine Einnahmen für die Steuer aufzeichnen muss, darf Barverkäufe damit nicht erfassen " +

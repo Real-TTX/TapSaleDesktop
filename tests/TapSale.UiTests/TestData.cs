@@ -91,7 +91,9 @@ internal sealed class TestData : IDisposable
 
     public async Task<MainWindow> WindowAsync()
     {
-        var window = new MainWindow { Width = 1280, Height = 840 };
+        // a person types: every sign a second after the last one, whatever the speed of the machine (a test with a scanner brings its own clock)
+        var typed = TimeSpan.Zero;
+        var window = new MainWindow { Width = 1280, Height = 840, ScanClock = () => typed += TimeSpan.FromSeconds(1) };
         _windows.Add(window);
         window.Show();
         await SettleAsync();

@@ -27,7 +27,7 @@ public sealed class CurrencyTests : IDisposable
 
         var sale = TestData.Sell(key, (tea, 2));
         Assert.Equal(2700, sale.TotalCents);
-        Assert.Contains("2.700\u00a0¥", SaleService.Receipt(key, sale));
+        Assert.Contains("2.700\u00a0¥", SaleService.ReceiptText(key, sale));
         Assert.Contains(";2;1350;2700;JPY", Encoding.UTF8.GetString(SaleService.ExportCsv(key, new SaleFilter())));
 
         // archiving writes the price again: it is the same one, and the same version

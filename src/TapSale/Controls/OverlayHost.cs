@@ -113,5 +113,14 @@ internal abstract class OverlayDialog : Border
     /// <summary>A character typed while no field has the focus; true when it was taken.</summary>
     public virtual bool HandleText(string? text) => false;
 
+    /// <summary>A scanner begins to type: the dialog remembers its amount, which <see cref="ForgetScan"/> puts back – the digits of a code are no money.</summary>
+    public virtual void BeginScan()
+    {
+    }
+
+    public virtual void ForgetScan()
+    {
+    }
+
     protected void RequestClose() => CloseRequested?.Invoke(this, EventArgs.Empty);
 }

@@ -133,6 +133,44 @@ public sealed class ReceiptTests : IDisposable
     }
 
     [Fact]
+    public async Task What_the_version_before_dropped_is_read_again_and_never_taken_away()
+    {
+        var host = _data.AddServer();
+        var anna = await TestData.ConnectAsync(host, FakeTapSale.Anna);
+        var key = ListService.Create(anna.Id, "Fest", receipt: new ReceiptTexts("Verein", "")).Key;
+        var beer = ListService.SaveProduct(key, null, Beer("19", "4006381333931"));
+        TestData.Sell(key, (beer, 2));
+        await TestData.Sync(anna);
+        await TestData.Sync(anna);
+
+        // the store as 0.1.9 left it: the same state of the host, without the fields it did not know
+        TapSaleStore.Write(store =>
+        {
+            var list = store.FindList(key)!;
+            store.SaveList(anna.Id, list with { ReceiptHeader = null, Products = [.. list.Products.Select(product => product with { TaxRate = null, Barcode = null })] });
+            foreach (var sale in store.Sales(key).ToList())
+            {
+                store.SaveSale(anna.Id, sale with { Lines = [.. sale.Lines.Select(line => line with { TaxRate = null })] });
+            }
+
+            store.SaveConnection(store.FindConnection(anna.Id)! with { Reads = 0, Features = ["share", "images", "wait", "currency"] });
+        });
+        Assert.NotEqual("", ConnectionService.Get(anna.Id).State);
+
+        // a change before the first sync says nothing about them
+        Assert.False(ConnectionService.Get(anna.Id).CanTax);
+        ListService.SaveProduct(key, beer.Id, Beer(price: "3,80"));
+        ListService.Update(key, "Fest 2", CategoryDisplayMode.Filter, true);
+        await TestData.Sync(anna);
+        var there = Assert.Single(host.Lists);
+        Assert.Equal(("Fest 2", "Verein", 380, 1900, "4006381333931"), (there.Name, there.ReceiptHeader, there.Products[0].PriceCents, there.Products[0].TaxRate, there.Products[0].Barcode));
+        var here = ListService.Get(key);
+        Assert.True(here.Connection.CanTax);
+        Assert.Equal(("Verein", 1900, "4006381333931"), (here.List.ReceiptHeader, here.List.Products[0].TaxRate, here.List.Products[0].Barcode));
+        Assert.Equal(1900, Assert.Single(ReportService.Build(key).ByTax).TaxRate);
+    }
+
+    [Fact]
     public void A_scanner_types_faster_than_a_person()
     {
         var scanner = new ScanReader();

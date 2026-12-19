@@ -22,12 +22,12 @@ public static class SampleData
         var cloud = new Connection
         {
             Id = Id(1), Kind = ConnectionKind.MatCloud, ServerUrl = Connection.DefaultCloudUrl, PersonId = anna.Id, PersonName = anna.Name, Email = "anna@example.com",
-            Features = features, State = "s1", CreatedAt = now.AddDays(-40), LastSync = now,
+            Features = features, State = "s1", Reads = Connection.CurrentReads, CreatedAt = now.AddDays(-40), LastSync = now,
         };
         var server = new Connection
         {
             Id = Id(2), Kind = ConnectionKind.Server, ServerUrl = "https://kasse.example.com", PersonId = "17", PersonName = anna.Name, Email = "anna@example.com",
-            Features = features, State = "s1", CreatedAt = now.AddDays(-30), LastSync = now,
+            Features = features, State = "s1", Reads = Connection.CurrentReads, CreatedAt = now.AddDays(-30), LastSync = now,
         };
         var local = new Connection { Id = Id(3), Kind = ConnectionKind.Local, PersonId = Connection.LocalPersonId, PersonName = "Anna", CreatedAt = now.AddDays(-20) };
 

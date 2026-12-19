@@ -283,7 +283,7 @@ public static class ConnectionService
 
         var connection = TapSaleStore.Write(store =>
         {
-            var saved = Apply(store, (known ?? new Connection { Id = Guid.NewGuid(), Kind = kind, ServerUrl = url, CreatedAt = AppClock.UtcNow }) with { IsSignedOut = false, State = "" }, me);
+            var saved = Apply(store, (known ?? new Connection { Id = Guid.NewGuid(), Kind = kind, ServerUrl = url, CreatedAt = AppClock.UtcNow, Reads = Connection.CurrentReads }) with { IsSignedOut = false, State = "" }, me);
             store.SaveProtectedToken(saved.Id, TokenStore.Save(AccountOf(saved.Id), token));
             return saved;
         });

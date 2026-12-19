@@ -198,7 +198,8 @@ internal sealed class ConnectionSync(Guid connectionId)
 
     private async Task ReceiveAsync(AppApiClient client, CancellationToken ct)
     {
-        var answer = await client.ListsAsync(ConnectionService.Get(connectionId).State, ct);
+        var connection = ConnectionService.Get(connectionId);
+        var answer = await client.ListsAsync(connection.IsOutdated ? "" : connection.State, ct);
         if (answer is not null)
         {
             var lost = TapSaleStore.Write(store => TakeLists(store, answer));
@@ -244,9 +245,9 @@ internal sealed class ConnectionSync(Guid connectionId)
 
             var before = store.FindList(key);
             store.SaveList(connectionId, list);
-            if (before is null || before.Role != list.Role || before.Scope != list.Scope)
+            if (before is null || before.Role != list.Role || before.Scope != list.Scope || connection.IsOutdated)
             {
-                // another role sees other sales: everything again from the start
+                // another role sees other sales, an older version kept less of them: everything again from the start
                 store.SaveFeed(key, FeedPosition.Start);
             }
         }
@@ -266,7 +267,7 @@ internal sealed class ConnectionSync(Guid connectionId)
         }
 
         ListService.RemoveUnusedImages(store, connectionId);
-        store.SaveConnection(connection with { State = complete ? answer.State : "" });
+        store.SaveConnection(connection with { State = complete ? answer.State : "", Reads = complete ? Connection.CurrentReads : connection.Reads });
         return lost;
     }
 

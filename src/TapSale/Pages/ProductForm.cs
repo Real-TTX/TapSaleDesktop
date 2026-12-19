@@ -195,9 +195,8 @@ internal sealed class ProductForm : UserControl
         _barcode.Text = product?.Barcode ?? barcode ?? "";
         _tax.IsEnabled = list.Connection.CanTax;
         _barcode.IsEnabled = list.Connection.CanBarcode;
-        var update = T("Dafür braucht dieser Server ein Update.", "This server needs an update for this.");
-        _taxField.Hint = list.Connection.CanTax ? T("Die Steuer im Preis, sie steht auf dem Beleg. Lass das Feld leer, wenn du keine Umsatzsteuer ausweist, etwa als Kleinunternehmer.", "The tax inside the price; it stands on the receipt. Leave it empty if you charge no VAT, for example as a small business.") : update;
-        _barcodeField.Hint = list.Connection.CanBarcode ? T("Scannen oder eintippen. An der Kasse findet ein Scanner damit das Produkt.", "Scan or type it. At the till a scanner then finds the product.") : update;
+        _taxField.Hint = list.Connection.CanTax ? T("Die Steuer im Preis, sie steht auf dem Beleg. Lass das Feld leer, wenn du keine Umsatzsteuer ausweist, etwa als Kleinunternehmer.", "The tax inside the price; it stands on the receipt. Leave it empty if you charge no VAT, for example as a small business.") : ListService.WhyLocked(list.Connection);
+        _barcodeField.Hint = list.Connection.CanBarcode ? T("Scannen oder eintippen. An der Kasse findet ein Scanner damit das Produkt.", "Scan or type it. At the till a scanner then finds the product.") : ListService.WhyLocked(list.Connection);
         _kind.SelectedKey = ((int)(product?.Kind ?? ProductKind.Product)).ToString(System.Globalization.CultureInfo.InvariantCulture);
         var look = _categories.FirstOrDefault(existing => existing.Id == category);
         _color.Selected = product?.Color ?? look?.Color ?? Limits.DefaultColor;

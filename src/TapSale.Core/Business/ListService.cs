@@ -162,7 +162,7 @@ public static class ListService
         : !features.Contains("receipt") && (list.ReceiptHeader ?? list.ReceiptFooter) is not null ? T("Texte für Belege", "texts for receipts")
         : null;
 
-    internal static BusinessException NeedsUpdate(Connection connection, string missing) =>
+    internal static BusinessException NeedsUpdate(Connection connection, string missing) => connection.IsOutdated ? new(WhyLocked(connection)) :
         new(F("{0} kennt noch keine {1}. Dafür braucht der Server ein Update.", "{0} does not know {1} yet. The server needs an update for this.", ConnectionService.NameOf(connection), missing));
 
     /// <summary>The head or foot of a receipt as it is kept: its lines, or null when there is none.</summary>
@@ -515,9 +515,17 @@ public static class ListService
 
     internal static ListInput InputOf(SaleList list) => new() { Name = list.Name, Currency = list.Currency, ReceiptHeader = list.ReceiptHeader, ReceiptFooter = list.ReceiptFooter, CategoryDisplayMode = list.CategoryDisplayMode, IsActive = list.IsActive };
 
-    /// <summary>A product goes out saying also what it does not have: left out, the host would keep what it knows (an app from before knows neither rate nor barcode).</summary>
+    /// <summary>
+    /// A product goes out saying also what it does not have: left out, the host would keep what it knows (an app from before knows neither rate nor barcode). While the lists here
+    /// were read by such an app (<see cref="Connection.IsOutdated"/>) nothing is said about them.
+    /// </summary>
     internal static void EnqueueProduct(StoreSession store, Connection connection, Guid listId, Product product) =>
-        Enqueue(store, connection, OutboxKind.ProductPut, listId, product.Id, product with { TaxRate = product.TaxRate ?? TaxRates.None, Barcode = product.Barcode ?? "" });
+        Enqueue(store, connection, OutboxKind.ProductPut, listId, product.Id, connection.IsOutdated ? product : product with { TaxRate = product.TaxRate ?? TaxRates.None, Barcode = product.Barcode ?? "" });
+
+    /// <summary>Why tax rates, barcodes and the texts of a receipt cannot be changed at a connection, for the hint of the locked field.</summary>
+    public static string WhyLocked(Connection connection) => connection.IsOutdated
+        ? T("Das geht nach dem nächsten Abgleich.", "This is possible after the next sync.")
+        : T("Dafür braucht dieser Server ein Update.", "This server needs an update for this.");
 
     /// <summary>Writes the call into the outbox; "Dieser Computer" has none.</summary>
     internal static void Enqueue<T>(StoreSession store, Connection connection, OutboxKind kind, Guid listId, Guid recordId, T body)

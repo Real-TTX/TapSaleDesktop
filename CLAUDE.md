@@ -85,6 +85,8 @@ src/TapSale          the app: App (start, single instance, setup, tray, notifica
   receipt states one (§ 14c UStG); the form of a new product only proposes the rate of the product made last in that list (`ListService.RateForNew`). A product goes out with every field
   (`ListService.EnqueueProduct`: -1 and "" take away, a field left out would change nothing), the texts of a receipt only when they changed. A host without the features `tax`,
   `barcode`, `receipt` is not given them, also by a transfer or a copy (`ListService.Missing`).
+- **A new field of a list, a product or a sale: raise `Connection.CurrentReads`.** The version before dropped it from what it kept, and the host answers 304 to its state. Until everything was
+  read again (`IsOutdated`) the field is locked and a product says nothing about it; else this version would take "never read" for "none" and take it away at the host.
 - **A scan never pays.** The window gives every character and the Enter to `ScanReader`; a code in the order adds its product, one that comes while the payment or the shift is open is
   forgotten: the amount typed before it comes back and its Enter completes nothing (`OverlayDialog.BeginScan`, `ForgetScan`).
 - **A sale is booked before its receipt is printed**, and a printer without paper only leaves a message. The last line of every receipt says that there is no TSE; it stays.

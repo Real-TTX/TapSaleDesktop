@@ -311,7 +311,7 @@ internal sealed class ListForm : UserControl
         _header.IsEnabled = _footer.IsEnabled = canEdit && canReceipt;
         _receiptNote.Text = canReceipt
             ? T("Den Beleg druckst du an der Kasse oder bei einem Verkauf. Den Drucker wählst du in den Einstellungen unter „Belege“.", "You print the receipt at the till or at a sale. The printer is chosen in the settings under “Receipts”.")
-            : T("Dieser Server kennt noch keine Texte für Belege. Dafür braucht er ein Update.", "This server does not know texts for receipts yet. It needs an update for this.");
+            : ListService.WhyLocked(entry!.Connection);
         ShowPaper();
         _delete.IsVisible = entry is not null && AccessPolicy.May(entry, AccessPolicy.ListAction.Delete);
         _products.CanReorder = _categories.CanReorder = entry is not null && canEdit;

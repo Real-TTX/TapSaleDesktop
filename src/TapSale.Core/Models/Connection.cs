@@ -67,12 +67,23 @@ public sealed record Connection
     /// <summary>A list here may have another currency than the euro; a server from before would make it one in euros without a word.</summary>
     public bool CanCurrency => IsLocal || Can("currency");
 
+    /// <summary>
+    /// What this version keeps of the host's records. Raise it with every new field of a list, a product or a sale: the version before dropped the field from what it kept, and
+    /// the host answers "nothing new" to its state. Without reading everything again this one would take "never read" for "none" – and take it away with the next change.
+    /// </summary>
+    public const int CurrentReads = 3;
+
+    /// <summary>The <see cref="CurrentReads"/> of the version that read the lists and sales here.</summary>
+    public int Reads { get; init; }
+
+    public bool IsOutdated => !IsLocal && Reads < CurrentReads;
+
     /// <summary>Whether a tax rate, a barcode and the texts of a receipt stay there: a server from before would forget them without a word.</summary>
-    public bool CanTax => IsLocal || Can("tax");
+    public bool CanTax => IsLocal || (Can("tax") && !IsOutdated);
 
-    public bool CanBarcode => IsLocal || Can("barcode");
+    public bool CanBarcode => IsLocal || (Can("barcode") && !IsOutdated);
 
-    public bool CanReceipt => IsLocal || Can("receipt");
+    public bool CanReceipt => IsLocal || (Can("receipt") && !IsOutdated);
 
     /// <summary>The person as the records name them.</summary>
     public PersonName Person => new() { Id = PersonId, Name = PersonName };

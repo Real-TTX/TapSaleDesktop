@@ -24,6 +24,8 @@ internal static class SelfTest
     {
         // the checks read German texts and the German sample, also on an English runner of CI
         App.ApplyLanguage(MatDesktop.MatLanguage.German);
+        // the sample and the canned sign-in keep their tokens in memory; only the check "token store" uses the store of the system (DPAPI, Keychain)
+        TokenStore.UseMemoryForTests(true);
         var report = new StringBuilder($"TapSale {AppInfo.Version} self test, data folder {AppPaths.DataDirectory}{Environment.NewLine}");
         var failures = 0;
 
@@ -128,9 +130,18 @@ internal static class SelfTest
 
         await Check("token store", () =>
         {
-            var stored = TokenStore.Save("self-test", "geheim");
-            Ensure(TokenStore.Read("self-test", stored) == "geheim", "token not read back");
-            TokenStore.Delete("self-test");
+            TokenStore.UseMemoryForTests(false);
+            try
+            {
+                var stored = TokenStore.Save("self-test", "geheim");
+                Ensure(TokenStore.Read("self-test", stored) == "geheim", "token not read back");
+                TokenStore.Delete("self-test");
+            }
+            finally
+            {
+                TokenStore.UseMemoryForTests(true);
+            }
+
             return Task.FromResult("");
         });
 

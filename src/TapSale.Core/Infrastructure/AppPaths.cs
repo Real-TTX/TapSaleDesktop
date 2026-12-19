@@ -11,7 +11,7 @@ public static class AppPaths
     /// <summary>Developers can point TapSale to a separate folder (sample data, screenshots) with this variable.</summary>
     public const string DataDirectoryVariable = "TAPSALE_DATA_DIR";
 
-    private static string? _dataDirectoryOverride = NullIfEmpty(Environment.GetEnvironmentVariable(DataDirectoryVariable));
+    private static string? _dataDirectoryOverride = FromVariable();
 
     public static string DataDirectory => _dataDirectoryOverride ?? Path.Combine(UserFolder(), AppInfo.ProductName);
 
@@ -28,7 +28,9 @@ public static class AppPaths
     public static bool HasOverride => _dataDirectoryOverride is not null;
 
     /// <summary>Tests use a temporary folder.</summary>
-    internal static void UseDirectoryForTests(string? directory) => _dataDirectoryOverride = directory;
+    internal static void UseDirectoryForTests(string? directory) => _dataDirectoryOverride = directory ?? FromVariable();
+
+    private static string? FromVariable() => NullIfEmpty(Environment.GetEnvironmentVariable(DataDirectoryVariable));
 
     private static string UserFolder() => OperatingSystem.IsMacOS()
         ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Library", "Application Support")

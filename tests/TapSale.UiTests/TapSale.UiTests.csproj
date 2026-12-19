@@ -28,6 +28,8 @@
   <ItemGroup>
     <!-- TapSale's app API in memory, shared with TapSale.Tests: the sign-in, the sync and the people of a list in the window. -->
     <Compile Include="..\TapSale.Tests\FakeTapSale.cs" Link="FakeTapSale.cs" />
+    <!-- no test ever sees the real data folder -->
+    <Compile Include="..\TapSale.Tests\NeverTheRealFolder.cs" Link="NeverTheRealFolder.cs" />
   </ItemGroup>
 
   <ItemGroup>

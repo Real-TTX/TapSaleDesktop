@@ -239,6 +239,43 @@ public sealed class LiveTests : IDisposable
         await ConnectionService.DisconnectAsync(connection.Id);
     }
 
+    [LiveFact]
+    public async Task A_list_in_yen_and_one_in_francs()
+    {
+        var admin = await ConnectAsync(Admin, "c");
+        Assert.True(admin.CanCurrency);
+        var yen = ListService.Create(admin.Id, _run + "-JPY", currency: "JPY").Key;
+        var tea = ListService.SaveProduct(yen, null, new ProductInput("Tee", "1.350", ProductKind.Product, null, "#167D6D", "coffee"));
+        await TestData.Sync(admin);
+        Assert.Equal("JPY", ListService.Get(yen).List.Currency);
+        ListService.Update(yen, _run + "-KRW", CategoryDisplayMode.Filter, true, "KRW"); // nothing was sold yet, and a won has no parts either
+        ShiftService.Open(yen, "20.000");
+        TestData.Sell(yen, (tea, 2));
+        await TestData.Sync(admin);
+        Assert.Equal((0, 0, "KRW"), (TestData.Pending(admin), RefusedService.Count, ListService.Get(yen).List.Currency));
+        Assert.Equal((2700, 22700), (ReportService.Build(yen).RevenueCents, ShiftService.Current(yen)!.Row.ExpectedCents));
+
+        // the server has the last word about the currency too
+        using (var client = AppApiClient.Create(admin.Kind, admin.ServerUrl, ConnectionService.ReadToken(admin)!))
+        {
+            Assert.Equal("currency_fixed", (await Assert.ThrowsAsync<ApiException>(() => client.PutListAsync(yen.ListId, new ListInput { Currency = "JPY" }, CancellationToken.None))).Code);
+        }
+
+        var here = ConnectionService.AddLocal("Anna");
+        var alps = ListService.Create(here.Id, _run + "-CHF", currency: "CHF").Key;
+        TestData.Sell(alps, (ListService.SaveProduct(alps, null, new ProductInput("Rivella", "4,50", ProductKind.Product, null, "#167D6D", "drink")), 3));
+        var moved = await TransferService.MoveAsync(alps, admin.Id);
+        await TestData.Sync(admin);
+        Assert.Equal(("CHF", 1350L), (ListService.Get(moved.Key).List.Currency, ReportService.Build(moved.Key).RevenueCents));
+
+        ListService.Delete(moved.Key, _run + "-CHF");
+        ShiftService.Close(admin.Id, ShiftService.Current(yen)!.Shift.Id, "22700");
+        await TestData.Sync(admin);
+        ListService.Delete(yen, _run + "-KRW");
+        await TestData.Sync(admin);
+        Assert.Equal((0, 0), (TestData.Pending(admin), RefusedService.Count));
+    }
+
     /// <summary>The sign-in as the window does it; a browser over HTTP is the person who confirms the code.</summary>
     private async Task<Connection> ConnectAsync(string email, string computer)
     {

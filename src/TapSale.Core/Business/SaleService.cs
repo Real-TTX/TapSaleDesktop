@@ -128,13 +128,14 @@ public static class SaleService
         var zone = connection.Zone;
         var sales = store.Sales(key, filter.From is { } from ? Days.Start(from, zone) : null, filter.To is { } to ? Days.End(to, zone) : null);
         var pending = store.PendingRecords(key.ConnectionId);
+        var cancellations = store.Cancellations(key);
         var text = filter.Text.Trim();
         return sales
             .Where(sale => (filter.SellerId is null || sale.Seller.Id == filter.SellerId)
                            && (filter.ProductId is null || sale.Lines.Any(line => line.ProductId == filter.ProductId))
                            && (text.Length == 0 || Matches(sale, text)))
             .OrderByDescending(sale => sale.SoldAt).ThenByDescending(sale => sale.Id)
-            .Select(sale => new SaleEntry(sale, sale.Kind == SaleKind.Sale ? store.FindCancellation(key.ConnectionId, sale.Id) : null, pending.Contains(sale.Id)))
+            .Select(sale => new SaleEntry(sale, cancellations.GetValueOrDefault(sale.Id), pending.Contains(sale.Id)))
             .ToList();
     });
 

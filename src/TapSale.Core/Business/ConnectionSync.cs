@@ -63,6 +63,12 @@ internal sealed class ConnectionSync(Guid connectionId)
             var kicked = NextKick();
             try
             {
+                if (ConnectionService.Find(connectionId) is { } connection && !AccessPolicy.IsConnectionAllowed(connection.Kind))
+                {
+                    Report(ConnectionState.Off, SyncService.TurnedOffText);
+                    return;
+                }
+
                 using var client = CreateClient();
                 if (client is null)
                 {

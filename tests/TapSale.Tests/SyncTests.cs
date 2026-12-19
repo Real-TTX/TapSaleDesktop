@@ -256,6 +256,54 @@ public sealed class SyncTests : IDisposable
     }
 
     [Fact]
+    public async Task What_the_person_does_while_the_host_answers_is_not_lost()
+    {
+        var host = _data.AddServer();
+        var connection = await TestData.ConnectAsync(host, FakeTapSale.Anna);
+        var fest = TestData.NewEvent(connection);
+        await TestData.Sync(connection);
+        host.Share(fest.Key.ListId, FakeTapSale.Ben, ListRole.Seller);
+        Sale? sale = null;
+        host.Meanwhile = call =>
+        {
+            if (call == "GET lists")
+            {
+                host.Meanwhile = null;
+                // the answer is on its way and knows nothing of this
+                ListService.Update(fest.Key, "Herbstfest", CategoryDisplayMode.Filter, true);
+                ListService.DeleteProduct(fest.Key, fest.Sausage.Id);
+                sale = TestData.Sell(fest.Key, (fest.Beer, 1));
+            }
+        };
+
+        await TestData.Sync(connection);
+        Assert.Equal("Herbstfest", ListService.Get(fest.Key).Name);
+        Assert.DoesNotContain(ListService.Get(fest.Key).List.Products, product => product.Name == "Wurst");
+        Assert.True(SaleService.Find(fest.Key, sale!.Id)!.IsPending);
+
+        await TestData.Sync(connection);
+        Assert.Equal((0, "Herbstfest", 3), (TestData.Pending(connection), host.Lists.Single().Name, host.Lists.Single().Products.Count));
+        Assert.Equal(1, ListService.Get(fest.Key).List.MemberCount); // and the host's news came too
+        Assert.Single(host.SalesOf(fest.Key.ListId));
+
+        // the feed starts again (another role) while a sale is made here: it stays, and is booked once
+        host.Share(fest.Key.ListId, FakeTapSale.Ben, ListRole.Manager);
+        TapSaleStore.Write(store => store.SaveFeed(fest.Key, FeedPosition.Start));
+        host.Meanwhile = call =>
+        {
+            if (call.Contains("/feed", StringComparison.Ordinal))
+            {
+                host.Meanwhile = null;
+                sale = TestData.Sell(fest.Key, (fest.Beer, 2));
+            }
+        };
+        await TestData.Sync(connection);
+        Assert.True(SaleService.Find(fest.Key, sale.Id)!.IsPending);
+        await TestData.Sync(connection);
+        Assert.Equal((2, 2), (host.SalesOf(fest.Key.ListId).Count, SaleService.History(fest.Key, new SaleFilter()).Count));
+    }
+
+    [Fact]
     public async Task Another_call_the_host_refuses_leaves_a_note_and_the_state_of_the_host()
     {
         var host = _data.AddServer();

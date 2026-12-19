@@ -94,6 +94,11 @@ public static class ListService
         var clean = CleanName(name, Limits.ListName, nameof(SaleList.Name));
         return Edit(key, (store, entry) =>
         {
+            if (entry.List.IsActive && !isActive && store.OpenShift(key, entry.Connection.PersonId) is not null)
+            {
+                throw new BusinessException(T("Du hast hier noch eine Schicht offen. Schließe sie zuerst.", "You still have an open shift here. Close it first."));
+            }
+
             var list = entry.List with { Name = clean, CategoryDisplayMode = mode, IsActive = isActive };
             Enqueue(store, entry.Connection, OutboxKind.ListPut, list.Id, list.Id, InputOf(list));
             return list;

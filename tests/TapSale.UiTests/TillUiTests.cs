@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
@@ -229,6 +230,52 @@ public sealed class TillUiTests : IDisposable
         await TestData.SettleAsync();
         Assert.Equal(350, till.LastSale!.TotalCents);
         Assert.Equal(500, till.Tiles[0].Product.PriceCents);
+    }
+
+    [AvaloniaFact]
+    public async Task A_finger_on_a_tile_is_not_disturbed_by_the_sales_of_other_tills()
+    {
+        var key = TestData.AddFair();
+        var window = await _data.WindowAsync();
+        var till = window.TillPage;
+        till.Add(till.Tiles[1].Product);
+        var tile = till.Tiles[0];
+        var middle = tile.AddButton.TranslatePoint(new Point(40, 40), window)!.Value;
+        window.MouseDown(middle, MouseButton.Left);
+        DataEvents.Raise(DataChange.Sales);
+        DataEvents.Raise(DataChange.Lists);
+        await TestData.SettleAsync();
+        Assert.Same(tile, till.Tiles[0]);
+        window.MouseUp(middle, MouseButton.Left);
+        await TestData.SettleAsync();
+        Assert.Equal((2, 1), (till.Cart.ItemCount, tile.Count));
+
+        // a change of the list itself makes them again
+        ListService.SaveCategory(key, null, new CategoryInput("Neu", "#4C6FD1", "tag"));
+        await TestData.SettleAsync();
+        Assert.NotSame(tile, till.Tiles[0]);
+        Assert.Equal(1, till.Tiles[0].Count);
+    }
+
+    [AvaloniaFact]
+    public async Task A_shift_at_a_list_that_somebody_archived_can_still_be_closed()
+    {
+        var key = TestData.AddFair();
+        var window = await _data.WindowAsync();
+        ShiftService.Open(key, "50");
+        Assert.Throws<BusinessException>(() => ListService.SetArchived(key, archived: true));
+        TapSale.Core.Infrastructure.TapSaleStore.Write(store => store.SaveList(key.ConnectionId, store.FindList(key)! with { IsActive = false }));
+        DataEvents.Raise(DataChange.Lists);
+        await TestData.SettleAsync();
+        var till = window.TillPage;
+        Assert.Contains("archiviert", till.Message.Text);
+        till.Add(till.Tiles[0].Product);
+        Assert.False(till.PayButton.IsEnabled);
+        till.ShowShift();
+        till.Shift!.Cash.Set(5000);
+        till.Shift.Save();
+        await TestData.SettleAsync();
+        Assert.Null(till.List);
     }
 
     [AvaloniaFact]

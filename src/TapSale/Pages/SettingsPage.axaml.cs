@@ -82,7 +82,7 @@ public partial class SettingsPage : UserControl
             (["+", "−"], T("Eins mehr oder weniger vom zuletzt gewählten Produkt", "One more or less of the product chosen last")),
             ([$"{command}+{T("Entf", "Del")}"], T("Bestellung zurücksetzen", "Reset the order")),
             (["F4"], T("Schicht öffnen oder schließen", "Open or close the shift")),
-            (["F11"], T("Vollbild ein und aus", "Full screen on and off")),
+            (OperatingSystem.IsMacOS() ? ["⌃⌘F", "F11"] : ["F11"], T("Vollbild ein und aus", "Full screen on and off")),
             (["Esc"], T("Zurück, Dialog schließen", "Back, close a dialog")),
             ([$"{command}+1 … 4"], T("Kasse, Verkäufe, Auswertung, Verkaufslisten", "Till, sales, report, sale lists")),
             ([$"{command}+L"], T("Verkaufsliste wechseln", "Switch the sale list")),

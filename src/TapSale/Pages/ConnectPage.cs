@@ -173,7 +173,7 @@ internal sealed class ConnectPage : UserControl
         _address.Watermark = kind == ConnectionKind.MatCloud ? Connection.DefaultCloudUrl : "https://kasse.example.com";
         _addressField.Hint = kind == ConnectionKind.MatCloud
             ? T("Nur ändern, wenn deine MatCloud eine andere Adresse hat.", "Change it only if your MatCloud has another address.")
-            : T("Die Adresse, unter der du TapSale im Browser öffnest.", "The address you open TapSale at in the browser.");
+            : T("Die Adresse, unter der du TapSale im Browser öffnest. Im eigenen Netz oft mit http://, z. B. http://192.168.0.10:9262.", "The address you open TapSale at in the browser. In a network of your own often with http://, e.g. http://192.168.0.10:9262.");
         Avalonia.Threading.Dispatcher.UIThread.Post(() => (kind == ConnectionKind.MatCloud ? (Control)_signIn : _address).Focus(), Avalonia.Threading.DispatcherPriority.Loaded);
     }
 

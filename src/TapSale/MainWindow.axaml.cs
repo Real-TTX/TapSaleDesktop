@@ -41,6 +41,7 @@ public partial class MainWindow : MatWindow
     private readonly MatNavItem _reportItem;
     private readonly MatNavItem _listsItem;
     private readonly MatNavItem _refusedItem;
+    private bool _showsRefused;
     private readonly MatNavItem _settingsItem;
     private readonly Stack<(Control Page, MatNavItem? Item)> _history = new();
     private WindowState _stateBeforeFullScreen = WindowState.Normal;
@@ -457,6 +458,13 @@ public partial class MainWindow : MatWindow
     {
         LastActivity = DateTime.UtcNow;
         var withCommand = e.KeyModifiers.HasFlag(Ui.CommandKey.Modifier);
+        if (OperatingSystem.IsMacOS() && e is { Key: Key.F, KeyModifiers: KeyModifiers.Control | KeyModifiers.Meta })
+        {
+            ToggleFullScreen();
+            e.Handled = true;
+            return;
+        }
+
         if (PageHost.Content == _till && _till.HandleKey(e, IsTyping))
         {
             e.Handled = true;
@@ -579,6 +587,10 @@ public partial class MainWindow : MatWindow
             if (wanted)
             {
                 Nav.Items.Add(_refusedItem);
+                if (PageHost.Content is Pages.RefusedPage)
+                {
+                    Nav.Select(_refusedItem);
+                }
             }
             else
             {
@@ -654,7 +666,17 @@ public partial class MainWindow : MatWindow
                 Children = { new Panel { Children = { new MatIcon { Icon = "cloud", Size = 18 }, ConnectionDot } }, ConnectionText },
             },
         }.Themed("MatButton.Ghost");
-        ConnectionButton.Click += (_, _) => ShowSettings(SettingsPage.ConnectionsTab);
+        ConnectionButton.Click += (_, _) =>
+        {
+            if (_showsRefused)
+            {
+                ShowRefused();
+            }
+            else
+            {
+                ShowSettings(SettingsPage.ConnectionsTab);
+            }
+        };
         Nav.Foot = new StackPanel { Margin = new Thickness(0, 10, 0, 8), Children = { ConnectionButton } };
     }
 
@@ -682,6 +704,14 @@ public partial class MainWindow : MatWindow
                 ConnectionState.Off => (T("Noch nicht abgeglichen", "Not synced yet"), "Mat.TextFaint"),
                 _ => (T("Alles übertragen", "All transferred"), "Mat.Success"),
             };
+        // nobody may read "Alles übertragen" while a server refused something (the tray says the same)
+        var refused = RefusedService.Count;
+        _showsRefused = refused > 0 && worst.Status?.State != ConnectionState.SignedOut;
+        if (_showsRefused)
+        {
+            (text, color) = (F("{0} nicht übertragen", "{0} not transferred", refused), "Mat.Danger");
+        }
+
         ConnectionText.Text = text;
         ConnectionText.IsVisible = !IsSidebarCollapsed;
         ConnectionDot.Use(Shape.FillProperty, color);

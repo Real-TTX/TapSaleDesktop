@@ -258,6 +258,11 @@ internal sealed class StoreSession(SqliteConnection connection, SqliteTransactio
     public Sale? FindCancellation(Guid connectionId, Guid originalId) =>
         Query("SELECT Json FROM Sale WHERE ConnectionId = $connection AND OriginalId = $id", Read<Sale>, ("$connection", Text(connectionId)), ("$id", Text(originalId))).FirstOrDefault();
 
+    /// <summary>Every cancellation of a list by the sale it cancels.</summary>
+    public Dictionary<Guid, Sale> Cancellations(ListKey key) =>
+        Query("SELECT Json FROM Sale WHERE ConnectionId = $connection AND ListId = $list AND OriginalId IS NOT NULL", Read<Sale>, ("$connection", Text(key.ConnectionId)), ("$list", Text(key.ListId)))
+            .ToDictionary(sale => sale.OriginalId!.Value);
+
     /// <summary>The sales of a list, oldest first; <paramref name="from"/> counts, <paramref name="to"/> does not.</summary>
     public List<Sale> Sales(ListKey key, DateTimeOffset? from = null, DateTimeOffset? to = null) =>
         Query("SELECT Json FROM Sale WHERE ConnectionId = $connection AND ListId = $list AND SoldAt >= $from AND SoldAt < $to ORDER BY SoldAt, Id", Read<Sale>,

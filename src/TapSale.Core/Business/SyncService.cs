@@ -158,9 +158,11 @@ public static class SyncService
     {
         { IsLocal: true } => new ConnectionStatus(connection.Id, ConnectionState.Local, T("Auf diesem Computer gespeichert", "Kept on this computer")),
         { IsSignedOut: true } => new ConnectionStatus(connection.Id, ConnectionState.SignedOut, SignedOutText, LastSync: connection.LastSync),
-        _ when !AccessPolicy.IsConnectionAllowed(connection.Kind) => new ConnectionStatus(connection.Id, ConnectionState.Off, T("Durch Richtlinie deaktiviert", "Turned off by policy"), LastSync: connection.LastSync),
+        _ when !AccessPolicy.IsConnectionAllowed(connection.Kind) => new ConnectionStatus(connection.Id, ConnectionState.Off, TurnedOffText, LastSync: connection.LastSync),
         _ => new ConnectionStatus(connection.Id, ConnectionState.Off, T("Noch nicht abgeglichen", "Not synced yet"), LastSync: connection.LastSync),
     };
+
+    internal static string TurnedOffText => T("Durch Richtlinie deaktiviert", "Turned off by policy");
 
     internal static string SignedOutText => T("Abgemeldet – bitte neu anmelden", "Signed out – please sign in again");
 }

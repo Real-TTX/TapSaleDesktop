@@ -45,9 +45,10 @@ internal sealed class ShiftDialog : OverlayDialog
             HorizontalAlignment = HorizontalAlignment.Stretch,
             HorizontalContentAlignment = HorizontalAlignment.Center,
             FontSize = MatTokens.Type.FsLg,
+            Focusable = false, // Enter and Esc are the keys of the dialog
         }.Themed("MatButton.Primary");
         Confirm.Click += (_, _) => Save();
-        var back = new Button { Content = new IconLabel { Icon = "back", Text = T("Zurück", "Back") }, Height = 54, Padding = new Thickness(20, 0) };
+        var back = new Button { Content = new IconLabel { Icon = "back", Text = T("Zurück", "Back") }, Height = 54, Padding = new Thickness(20, 0), Focusable = false };
         back.Click += (_, _) => RequestClose();
         var buttons = new Grid { ColumnDefinitions = new ColumnDefinitions("*,10,Auto"), Children = { Confirm, Ui.Cell(back, 0, 2) } };
 

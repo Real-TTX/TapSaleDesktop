@@ -383,8 +383,10 @@ public sealed class PageTests : IDisposable
         var window = await _data.WindowAsync();
         Assert.Contains(window.RefusedItem, window.Menu.Items);
         Assert.Contains("(1)", window.RefusedItem.Label);
-        window.ShowRefused();
-        await TestData.SettleAsync();
+        Assert.Equal("1 nicht übertragen", window.ConnectionText.Text);
+        await TestData.ClickAsync(window.ConnectionButton);
+        Assert.IsType<RefusedPage>(window.CurrentPage);
+        Assert.Same(window.RefusedItem, window.Menu.Current);
         var page = window.RefusedPage;
         Assert.True(page.SendWithoutShiftButton.IsVisible);
         await TestData.ClickAsync(page.ExportButton);

@@ -104,6 +104,9 @@ internal sealed class FakeTapSale(string url, ConnectionKind kind = ConnectionKi
     /// <summary>The next call that starts with this ("PUT lists/") is refused with a code.</summary>
     public (string Call, HttpStatusCode Status, string Code)? Refuses { get; set; }
 
+    /// <summary>What the person does here while the host answers a call ("GET lists").</summary>
+    public Action<string>? Meanwhile { get; set; }
+
     /// <summary>An older server without the device sign-in.</summary>
     public bool HasNoSignIn { get; set; }
 
@@ -339,6 +342,7 @@ internal sealed class FakeTapSale(string url, ConnectionKind kind = ConnectionKi
             answer = Answer(request, path, body, person);
         }
 
+        Meanwhile?.Invoke(call);
         if (LosesAnswerOf is { } lost && call.StartsWith(lost, StringComparison.Ordinal))
         {
             LosesAnswerOf = null;

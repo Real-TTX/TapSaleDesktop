@@ -51,6 +51,7 @@ internal sealed class TillPage : UserControl
     private Sale? _lastSale;
     private Product? _lastTapped;
     private bool _refreshPosted;
+    private string _shown = "";
 
     public TillPage()
     {
@@ -167,7 +168,7 @@ internal sealed class TillPage : UserControl
                 ShowShift();
                 return true;
             case Key.F3:
-            case Key.F when withCommand:
+            case Key.F when withCommand && e.KeyModifiers == Ui.CommandKey.Modifier:
                 SearchBox.Focus();
                 SearchBox.SelectAll();
                 return true;
@@ -232,7 +233,7 @@ internal sealed class TillPage : UserControl
     /// <summary>Opens the payment of the order.</summary>
     public void Pay()
     {
-        if (_list is null || Cart.IsEmpty || _overlay.IsOpen)
+        if (_list is not { CanSell: true } || Cart.IsEmpty || _overlay.IsOpen)
         {
             return;
         }
@@ -247,7 +248,7 @@ internal sealed class TillPage : UserControl
             CartOf(key).Clear();
             SearchBox.Text = "";
             _overlay.Close();
-            Refresh();
+            ShowOrder();
         };
         _overlay.Show(dialog);
     }
@@ -315,7 +316,8 @@ internal sealed class TillPage : UserControl
     public void Refresh()
     {
         var before = _list?.Key;
-        _list = ListService.Current is { List.IsActive: true } current ? current : ListService.List(withArchived: false).FirstOrDefault();
+        // an archived list does not sell any more, but a shift that is open there can still be closed
+        _list = ListService.Current is { } current && (current.List.IsActive || ShiftService.Current(current.Key) is not null) ? current : ListService.List(withArchived: false).FirstOrDefault();
         if (_list?.Key != before)
         {
             _category = null;
@@ -342,18 +344,44 @@ internal sealed class TillPage : UserControl
             }
         }
 
-        var view = SettingsService.Get().TillView;
-        ((MatIcon)ViewButton.Content!).Icon = view == TillView.Tiles ? "list" : "grid";
-        var viewName = view == TillView.Tiles ? T("Als Liste", "As a list") : T("Als Kacheln", "As tiles");
-        ToolTip.SetTip(ViewButton, viewName);
-        AutomationProperties.SetName(ViewButton, viewName);
+        if (_list is { List.IsActive: false })
+        {
+            Message.Show(F("„{0}“ ist archiviert: hier wird nicht mehr verkauft. Deine Schicht kannst du noch schließen.", "“{0}” is archived: nothing is sold here any more. You can still close your shift.", _list.Name), InfoSeverity.Warning);
+        }
+
         _fullScreenTitle.Text = _list?.Name ?? "TapSale";
-        _bar.IsVisible = _list is { List.Products.Count: > 0 };
-        ShowCategories();
-        ShowProducts();
-        ShowOrder();
+        // other tills sell all the time: the tiles are made again only when the list itself is another one, else a tap could hit a tile that is just being replaced
+        var shown = Signature();
+        if (shown != _shown)
+        {
+            _shown = shown;
+            var view = SettingsService.Get().TillView;
+            ((MatIcon)ViewButton.Content!).Icon = view == TillView.Tiles ? "list" : "grid";
+            var viewName = view == TillView.Tiles ? T("Als Liste", "As a list") : T("Als Kacheln", "As tiles");
+            ToolTip.SetTip(ViewButton, viewName);
+            AutomationProperties.SetName(ViewButton, viewName);
+            _bar.IsVisible = _list is { List.Products.Count: > 0 };
+            ShowCategories();
+            ShowProducts();
+            ShowOrder();
+        }
+
         ShowShiftState();
         RefreshClock();
+    }
+
+    /// <summary>Everything the products, the categories and the order on the screen are made of, as one text.</summary>
+    private string Signature()
+    {
+        var settings = SettingsService.Get();
+        if (_list is not { } entry)
+        {
+            return $"none {ConnectionService.List().Count}";
+        }
+
+        var pictures = string.Concat(entry.List.Products.Select(product => ProductParts.PictureOf(entry.Key, product) is null ? '0' : '1'));
+        return $"{entry.Key} {entry.Name} {entry.List.Role} {entry.List.IsActive} {entry.List.CategoryDisplayMode} {_category} {settings.TillView} {settings.ShowLastChange} {pictures} "
+            + System.Text.Json.JsonSerializer.Serialize(new SaleList { Categories = entry.List.Categories, Products = entry.List.Products }, RecordFormat.Options);
     }
 
     /// <summary>In full screen the till stands alone: its own bar names the list and shows the time.</summary>
@@ -665,7 +693,7 @@ internal sealed class TillPage : UserControl
         _count.Text = cart.IsEmpty ? "" : Items(cart.ItemCount);
         _total.Text = Formats.Amount(cart.TotalCents);
         ResetButton.IsVisible = !cart.IsEmpty;
-        PayButton.IsEnabled = !cart.IsEmpty;
+        PayButton.IsEnabled = !cart.IsEmpty && _list is { CanSell: true };
         _payLabel.Text = cart.TotalCents < 0 ? T("Auszahlen", "Pay out") : T("Kassieren", "Take payment");
         _lineScroll.IsVisible = !cart.IsEmpty;
         _orderEmpty.IsVisible = cart.IsEmpty;

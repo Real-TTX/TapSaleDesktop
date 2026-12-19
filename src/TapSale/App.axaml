@@ -8,4 +8,15 @@
     (Fluent in the colours of the tokens, a brush per token in light and dark, the control themes of the flat look, the
     icons of the sprite, the lists and choices; every window takes the app's icon from it).
   -->
+  <Application.Styles>
+    <!-- A field that cannot be used: the quiet surface of the tokens instead of Fluent's grey. -->
+    <Style Selector="TextBox:disabled /template/ Border#PART_BorderElement">
+      <Setter Property="Background" Value="{DynamicResource Mat.Surface2}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Mat.Border}" />
+    </Style>
+    <Style Selector="ComboBox:disabled /template/ Border#Background">
+      <Setter Property="Background" Value="{DynamicResource Mat.Surface2}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Mat.Border}" />
+    </Style>
+  </Application.Styles>
 </Application>

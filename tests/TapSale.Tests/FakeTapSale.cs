@@ -240,6 +240,16 @@ internal sealed class FakeTapSale(string url, ConnectionKind kind = ConnectionKi
         }
     }
 
+    /// <summary>The owner chooses another currency at the host (another device).</summary>
+    public void ChangeCurrency(Guid list, string currency)
+    {
+        lock (_gate)
+        {
+            _lists[list].List = _lists[list].List with { Currency = currency };
+            Touch(_lists[list]);
+        }
+    }
+
     /// <summary>A manager changes a product at the host (another device).</summary>
     public void ChangeProduct(Guid list, Guid product, Func<Product, Product> change)
     {

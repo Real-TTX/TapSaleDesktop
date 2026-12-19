@@ -73,6 +73,13 @@ public sealed class CurrencyTests : IDisposable
         Assert.Equal("CHF", Assert.Single(host.Lists).Currency);
         Assert.Equal("CHF", ListService.Get(key).List.Currency);
 
+        // another device chose another one; this computer, which has not heard of it, only writes another name
+        host.ChangeCurrency(key.ListId, "USD");
+        ListService.Update(key, "Alpenfest", CategoryDisplayMode.Filter, true, "CHF");
+        await TestData.Sync(anna);
+        Assert.Equal(("Alpenfest", "USD"), (ListService.Get(key).List.Name, ListService.Get(key).List.Currency));
+        ListService.Update(key, "Alpfest", CategoryDisplayMode.Filter, true, "CHF");
+
         // somebody sold there already: the host keeps the currency, and so does this computer
         var tea = ListService.SaveProduct(key, null, Tea("4,50"));
         await TestData.Sync(anna);

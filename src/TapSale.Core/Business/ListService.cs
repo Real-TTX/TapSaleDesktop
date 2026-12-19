@@ -108,7 +108,8 @@ public static class ListService
             }
 
             var list = entry.List with { Name = clean, Currency = currency ?? entry.List.Currency, CategoryDisplayMode = mode, IsActive = isActive };
-            Enqueue(store, entry.Connection, OutboxKind.ListPut, list.Id, list.Id, InputOf(list));
+            // the currency goes out only when it changed: another name must not bring back one that somebody else changed meanwhile
+            Enqueue(store, entry.Connection, OutboxKind.ListPut, list.Id, list.Id, InputOf(list) with { Currency = list.Currency == entry.List.Currency ? null : list.Currency });
             return list;
         });
     }

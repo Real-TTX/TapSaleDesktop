@@ -32,7 +32,9 @@ new ThixApp
                   "gezähltem Geld und Differenz. Verkaufslisten mit Kategorien, Farben, Symbolen und Bildern, Verkäufe mit Storno und " +
                   "CSV-Export, die Auswertung nach Produkt, Tag, Person und Schicht. Ein Verkauf liegt immer zuerst auf dem Computer, auch " +
                   "ohne Internet. Ganz ohne Konto auf diesem Computer, oder in MatCloud bzw. auf einem eigenen TapSale-Server auf allen " +
-                  "Geräten und mit anderen geteilt, als Verkäufer oder Verwalter. Jede Verkaufsliste in ihrer Währung. Keine Kasse mit TSE (§ 146a AO).",
+                  "Geräten und mit anderen geteilt, als Verkäufer oder Verwalter. TapSale hat keine zertifizierte technische " +
+                  "Sicherheitseinrichtung (TSE). Wer in Deutschland seine Einnahmen für die Steuer aufzeichnen muss, darf Barverkäufe damit nicht erfassen " +
+                  "(§ 146a AO): Dafür braucht es eine Kasse mit TSE oder eine offene Ladenkasse, die auf Papier gezählt wird. Andere Länder haben eigene Regeln.",
     Icon = "calculator",
     Repository = "Real-TTX/TapSaleDesktop",
     Feed = FeedKind.ChannelManifest,

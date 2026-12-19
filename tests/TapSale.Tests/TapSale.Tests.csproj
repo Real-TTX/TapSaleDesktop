@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Tests of the core (no UI): the store (a sale and its call together or not at all), the outbox and the sync against an own server and MatCloud in memory
+    (FakeTapSale: TapSale docs/APP-API.md), lists, rights, the till, shifts, reports, transfer, sign-in, setup, autostart and updates. The UI is tested in
+    TapSale.UiTests. TAPSALE_LIVE_URL runs LiveTests against a real server (docs/TESTING.md).
+  -->
+  <PropertyGroup>
+    <TargetFramework>$(DesktopTargetFramework)</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <SupportedOSPlatformVersion Condition="'$(OS)' == 'Windows_NT'">10.0.17763.0</SupportedOSPlatformVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
+    <PackageReference Include="GitHubActionsTestLogger" Version="2.4.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\TapSale.Core\TapSale.Core.csproj" />
+  </ItemGroup>
+
+</Project>

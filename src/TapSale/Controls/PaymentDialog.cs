@@ -189,8 +189,8 @@ internal sealed class PaymentDialog : OverlayDialog
         }
 
         Add(T("Passend", "Exact"), () => Cash.Set(_draft.TotalCents), MatTokens.Type.FsMd);
-        // five stand in a row: "100.000 ₫" does not fit there, the sign is above in the total
-        var isShort = currency.Notes.Any(note => Money.FormatWhole(note, currency, MatLanguage.Code).Length > 7);
+        // five stand in a row: "100 CHF" does not fit there with the font of macOS, the sign is above in the total
+        var isShort = currency.Notes.Any(note => Money.FormatWhole(note, currency, MatLanguage.Code).Length > 6);
         foreach (var note in currency.Notes)
         {
             Add(Money.FormatWhole(note, currency, MatLanguage.Code), () => Cash.Set(note * currency.Unit), isShort ? MatTokens.Type.FsSm : MatTokens.Type.FsLg, isShort ? Formats.Count(note) : null);

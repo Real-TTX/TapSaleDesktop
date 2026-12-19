@@ -131,7 +131,7 @@ public sealed class LiveTests : IDisposable
         await TestData.Sync(seller);
         Assert.Equal((0, 0), (TestData.Pending(seller), RefusedService.Count));
 
-        // ---- a shift that is open already: the sale of the second till is kept, and goes without the shift ----
+        // ---- another till of the owner knows the open shift ----
         _data.UseComputer("a2");
         var second = await ConnectAsync(Admin, "a2");
         var known = new ListKey(second.Id, fest.Key.ListId);
@@ -152,6 +152,29 @@ public sealed class LiveTests : IDisposable
         ListService.Duplicate(fest.Key, $"{_run} Kopie");
         await TestData.Sync(admin);
         Assert.Equal((0, 0), (TestData.Pending(admin), RefusedService.Count));
+
+        // ---- both tills open a shift, one without knowing of the other: the server refuses it, its sales are booked without a shift ----
+        _data.UseComputer("a2");
+        await TestData.Sync(second);
+        Assert.Null(ShiftService.Current(known));
+        _data.UseComputer("kasse-1");
+        var there = ShiftService.Open(fest.Key, "20").Shift;
+        await TestData.Sync(admin);
+        _data.UseComputer("a2");
+        var here = ShiftService.Open(known, "10").Shift;
+        var sold = TestData.Sell(known, (fest.Sausage, 1));
+        ShiftService.Close(second.Id, here.Id, "14");
+        await TestData.Sync(second);
+        var note = Assert.Single(RefusedService.List());
+        Assert.Equal((OutboxKind.ShiftOpen, "shift_open", here.Id), (note.Kind, note.Error, note.Id));
+        Assert.Equal(0, TestData.Pending(second));
+        var booked = SaleService.Find(known, sold.Id)!.Sale;
+        Assert.True(booked.Revision > 0);
+        Assert.Null(booked.ShiftId);
+        Assert.Equal(there.Id, ShiftService.Current(known)!.Shift.Id);
+        _data.UseComputer("kasse-1");
+        await TestData.Sync(admin);
+        Assert.Null(SaleService.Find(fest.Key, sold.Id)!.Sale.ShiftId);
         await CleanAsync(admin);
         _data.UseComputer("a2");
         await ConnectionService.DisconnectAsync(second.Id);

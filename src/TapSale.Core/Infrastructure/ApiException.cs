@@ -14,10 +14,13 @@ public enum ApiFailure
     /// <summary>408, 429, 5xx, 507: later.</summary>
     Later,
 
-    /// <summary>403, 404 or 405 without a code of TapSale: the app is switched off there, or the host does not have this API yet. Nothing was decided about the call itself.</summary>
+    /// <summary>
+    /// Any other 4xx without a code of TapSale: MatCloud's guard (the app is switched off), a proxy, another site at that address, or a host without this API.
+    /// That is not yet an answer to the call; the outbox asks <c>GET me</c> whether TapSale is there at all (<c>OutboxSender</c>).
+    /// </summary>
     NotAvailable,
 
-    /// <summary>The host understood the call and did not take it: sending it again changes nothing.</summary>
+    /// <summary>TapSale understood the call and did not take it, and says why (<see cref="ApiException.Code"/>): sending it again changes nothing.</summary>
     Refused,
 }
 
@@ -34,6 +37,6 @@ public sealed class ApiException(ApiFailure failure, string message, HttpStatusC
 
     public string? Field { get; } = field;
 
-    /// <summary>An outbox keeps the call and sends it again later (docs/APP-API.md "Errors"); only a refused one is taken out.</summary>
+    /// <summary>The call itself was not decided: it may be sent again later (docs/APP-API.md "Errors").</summary>
     public bool KeepsCall => Failure != ApiFailure.Refused;
 }

@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.Json;
 using TapSale.Core.Infrastructure;
 using TapSale.Core.Models;
@@ -7,6 +8,7 @@ namespace TapSale.Core.Business;
 /// <summary>
 /// Sends the outbox of a connection strictly in its order. A call that has to wait (no network, 401, 429, 5xx) stops the run and stays first; a call the host
 /// refuses is taken out – a sale into "Nicht übertragen", anything else as a note – and the next one goes on, so one bad record never holds up the rest.
+/// Only TapSale can refuse: a 4xx that does not say why counts after <c>GET me</c> was answered there (<see cref="EnsureIsAnswerAsync"/>).
 /// Every call may be sent twice: what was sent but not confirmed (a crash, a lost answer) goes again and changes nothing.
 /// </summary>
 internal sealed class OutboxSender(Guid connectionId, AppApiClient client)
@@ -73,6 +75,32 @@ internal sealed class OutboxSender(Guid connectionId, AppApiClient client)
         }
     }
 
+    // ---- Refusals --------------------------------------------------------------------------------------------------
+
+    private static bool MayBeRefusal(ApiException exception) => exception.Failure is ApiFailure.Refused or ApiFailure.NotAvailable;
+
+    /// <summary>
+    /// A 4xx with a code is TapSale's answer to the call. Without one it may be MatCloud's guard (the app is switched off), a proxy or another site at that address:
+    /// it counts only when TapSale answers <c>GET me</c> there. Signed out there is signed out; anything else ends the run with what was said, and the call stays.
+    /// </summary>
+    private async Task EnsureIsAnswerAsync(ApiException refusal, CancellationToken ct)
+    {
+        if (refusal.Failure == ApiFailure.Refused)
+        {
+            return;
+        }
+
+        try
+        {
+            await client.MeAsync(ct);
+        }
+        catch (ApiException other) when (other.Failure != ApiFailure.SignedOut)
+        {
+            Log.Warning($"Sync {connectionId}: {(int?)refusal.Status} without a code, and no TapSale answers there ({other.Failure}): the outbox waits");
+            throw refusal;
+        }
+    }
+
     // ---- Sales -----------------------------------------------------------------------------------------------------
 
     /// <summary>Sends the sales that follow each other in the outbox as one batch; each gets an answer of its own.</summary>
@@ -84,8 +112,9 @@ internal sealed class OutboxSender(Guid connectionId, AppApiClient client)
         {
             answer = await client.PostSalesAsync(new SalesInput { Sales = [.. sales.Select(item => InputOf(item.Sale))] }, ct);
         }
-        catch (ApiException exception) when (!exception.KeepsCall)
+        catch (ApiException exception) when (MayBeRefusal(exception))
         {
+            await EnsureIsAnswerAsync(exception, ct);
             await RefuseBatchAsync(calls, exception, ct);
             return;
         }
@@ -168,9 +197,10 @@ internal sealed class OutboxSender(Guid connectionId, AppApiClient client)
                 apply?.Invoke(store);
             });
         }
-        catch (ApiException exception) when (!exception.KeepsCall)
+        catch (ApiException exception) when (MayBeRefusal(exception))
         {
-            if (exception.Code == "not_found" && call.Kind is OutboxKind.ListDelete or OutboxKind.CategoryDelete or OutboxKind.ProductDelete or OutboxKind.ImageDelete)
+            await EnsureIsAnswerAsync(exception, ct);
+            if (exception.Status == HttpStatusCode.NotFound && call.Kind is OutboxKind.ListDelete or OutboxKind.CategoryDelete or OutboxKind.ProductDelete or OutboxKind.ImageDelete)
             {
                 // it is gone there already: that is what the call wanted
                 TapSaleStore.Write(store => store.RemoveOutbox(call.Sequence));
@@ -278,10 +308,11 @@ internal sealed class OutboxSender(Guid connectionId, AppApiClient client)
     private void Drop(StoreSession store, OutboxEntry call, ApiException exception)
     {
         store.RemoveOutbox(call.Sequence);
+        var message = exception.Message;
         switch (call.Kind)
         {
-            case OutboxKind.ShiftOpen:
-                store.RemoveShift(connectionId, call.RecordId);
+            case OutboxKind.ShiftOpen when ReleaseShift(store, call):
+                message = $"{message} {T("Die Verkäufe dieser Schicht werden ohne Schicht übertragen.", "The sales of this shift are transferred without a shift.")}";
                 break;
             case OutboxKind.Cancel:
                 store.RemoveSale(connectionId, call.RecordId);
@@ -296,7 +327,7 @@ internal sealed class OutboxSender(Guid connectionId, AppApiClient client)
             ListId = call.ListId,
             ListName = store.FindList(new ListKey(connectionId, call.ListId))?.Name ?? "",
             Error = exception.Code,
-            Message = exception.Message,
+            Message = message,
             RefusedAt = AppClock.UtcNow,
             Subject = SubjectOf(call),
         });
@@ -306,6 +337,34 @@ internal sealed class OutboxSender(Guid connectionId, AppApiClient client)
             // the shifts and sales of the list as the host has them
             store.SaveFeed(new ListKey(connectionId, call.ListId), FeedPosition.Start);
         }
+    }
+
+    /// <summary>
+    /// A shift the host did not open (the person has another one open there): it goes from here, its closing is not sent, and its sales go without a shift – with
+    /// it each of them would be refused. True when there were sales.
+    /// </summary>
+    private bool ReleaseShift(StoreSession store, OutboxEntry open)
+    {
+        foreach (var call in store.OutboxOf(new ListKey(connectionId, open.ListId)))
+        {
+            if (call.Kind == OutboxKind.ShiftClose && call.RecordId == open.RecordId)
+            {
+                store.RemoveOutbox(call.Sequence);
+            }
+            else if (call.Kind is OutboxKind.Sale or OutboxKind.Cancel && SaleOf(call) is var sale && sale.ShiftId == open.RecordId)
+            {
+                store.ReplaceOutbox(call.Sequence, JsonSerializer.Serialize(sale with { ShiftId = null }, RecordFormat.Options));
+            }
+        }
+
+        var sales = store.SalesOfShift(connectionId, open.RecordId);
+        foreach (var sale in sales)
+        {
+            store.SaveSale(connectionId, sale with { ShiftId = null });
+        }
+
+        store.RemoveShift(connectionId, open.RecordId);
+        return sales.Count > 0;
     }
 
     private static string SubjectOf(OutboxEntry call) => call.Kind switch

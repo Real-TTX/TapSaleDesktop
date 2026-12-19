@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using MatCloud.Contract;
 using TapSale.Core.Infrastructure;
 using TapSale.Core.Models;
@@ -70,6 +71,8 @@ internal sealed class FakeTapSale(string url, ConnectionKind kind = ConnectionKi
     private int _state = 1;
     private int _signInCount;
 
+    public const string GuardMessage = "TapSale ist für dein Konto ausgeschaltet.";
+
     public static Person Anna { get; } = new("p-anna", "Anna Berger", "anna@example.com");
 
     public static Person Ben { get; } = new("p-ben", "Ben Koch", "ben@example.com");
@@ -95,7 +98,7 @@ internal sealed class FakeTapSale(string url, ConnectionKind kind = ConnectionKi
     /// <summary>Every call answers this (503, 429 …); null: normal.</summary>
     public HttpStatusCode? Fails { get; set; }
 
-    /// <summary>The app is switched off, or a proxy answers: the status has no body of TapSale.</summary>
+    /// <summary>The app is switched off (MatCloud's guard says so in a sentence, without a code), or a proxy answers: no call reaches TapSale.</summary>
     public HttpStatusCode? FailsWithoutBody { get; set; }
 
     /// <summary>The host does what it is asked, but the answer to the next call that starts with this ("POST sales") is lost.</summary>
@@ -103,6 +106,12 @@ internal sealed class FakeTapSale(string url, ConnectionKind kind = ConnectionKi
 
     /// <summary>The next call that starts with this ("PUT lists/") is refused with a code.</summary>
     public (string Call, HttpStatusCode Status, string Code)? Refuses { get; set; }
+
+    /// <summary>Calls that match (a pattern: "^PUT shifts/") are stopped before TapSale sees them, with a status that has no code; the others reach it.</summary>
+    public (string Calls, HttpStatusCode Status)? Blocks { get; set; }
+
+    /// <summary>Calls that match get this in place of TapSale's answer, and TapSale does not see them: the page of a hotel's network, a redirect to it.</summary>
+    public (string Calls, HttpStatusCode Status, string Body)? Answers { get; set; }
 
     /// <summary>What the person does here while the host answers a call ("GET lists").</summary>
     public Action<string>? Meanwhile { get; set; }
@@ -301,7 +310,18 @@ internal sealed class FakeTapSale(string url, ConnectionKind kind = ConnectionKi
 
         if (FailsWithoutBody is { } bare)
         {
-            return new HttpResponseMessage(bare) { Content = new StringContent("<html>no</html>", Encoding.UTF8, "text/html") };
+            return WithoutCode(bare);
+        }
+
+        if (Blocks is { } block && Regex.IsMatch(call, block.Calls))
+        {
+            return WithoutCode(block.Status);
+        }
+
+        if (Answers is { } page && Regex.IsMatch(call, page.Calls))
+        {
+            Meanwhile?.Invoke(call);
+            return new HttpResponseMessage(page.Status) { Content = new StringContent(page.Body, Encoding.UTF8, page.Body.StartsWith('{') ? "application/json" : "text/html") };
         }
 
         if (Fails is { } status)
@@ -951,6 +971,12 @@ internal sealed class FakeTapSale(string url, ConnectionKind kind = ConnectionKi
 
     private static HttpResponseMessage Error(HttpStatusCode status, string code, string message, string? field = null) =>
         new(status) { Content = JsonContent.Create(new TapSale.Domain.Records.ApiError { Error = code, Message = message, Field = field }, options: RecordFormat.Options) };
+
+    /// <summary>MatCloud's guard answers with a sentence, a proxy with a page; neither has TapSale's <c>error</c>.</summary>
+    private HttpResponseMessage WithoutCode(HttpStatusCode status) => new(status)
+    {
+        Content = kind == ConnectionKind.MatCloud ? JsonContent.Create(new { message = GuardMessage }) : new StringContent("<html>no</html>", Encoding.UTF8, "text/html"),
+    };
 
     private static HttpResponseMessage NotFound() => Error(HttpStatusCode.NotFound, "not_found", "Das gibt es nicht.");
 

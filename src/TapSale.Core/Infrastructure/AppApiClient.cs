@@ -105,7 +105,7 @@ internal sealed class AppApiClient : IDisposable
 
     // ---- The person and their lists --------------------------------------------------------------------------------
 
-    public Task<MeAnswer> MeAsync(CancellationToken ct) => GetAsync<MeAnswer>("me", ct);
+    public Task<MeAnswer> MeAsync(CancellationToken ct) => GetAsync<MeAnswer>("me", ct, me => me.Id is { Length: > 0 });
 
     /// <summary>Every list the person sees, or null when nothing changed since <paramref name="state"/> (304).</summary>
     public async Task<ListsAnswer?> ListsAsync(string state, CancellationToken ct)
@@ -123,7 +123,8 @@ internal sealed class AppApiClient : IDisposable
         }
 
         await EnsureSuccessAsync(response, ct);
-        return await ReadAsync<ListsAnswer>(response, RecordFormat.Options, ct);
+        // without a state it is not TapSale's: nobody may take "no lists" from it, that would remove them here
+        return await ReadAsync<ListsAnswer>(response, RecordFormat.Options, ct, lists => lists is { State.Length: > 0, Lists: not null });
     }
 
     /// <summary>Returns as soon as the state is another one than <paramref name="state"/>, at the latest after <see cref="WaitSeconds"/>.</summary>
@@ -134,15 +135,17 @@ internal sealed class AppApiClient : IDisposable
         return (await ReadAsync<WaitAnswer>(response, RecordFormat.Options, ct)).State;
     }
 
-    public Task<SaleList> PutListAsync(Guid id, ListInput input, CancellationToken ct) => SendAsync<SaleList>(HttpMethod.Put, $"lists/{id}", Json(input), ct);
+    public Task<SaleList> PutListAsync(Guid id, ListInput input, CancellationToken ct) => SendAsync<SaleList>(HttpMethod.Put, $"lists/{id}", Json(input), ct, list => list.Id == id);
 
     public Task DeleteListAsync(Guid id, bool withSales, CancellationToken ct) => SendAsync(HttpMethod.Delete, $"lists/{id}{(withSales ? "?sales=true" : "")}", null, ct);
 
-    public Task PutCategoryAsync(Guid list, Category category, CancellationToken ct) => SendAsync(HttpMethod.Put, $"lists/{list}/categories/{category.Id}", Json(category), ct);
+    public Task PutCategoryAsync(Guid list, Category category, CancellationToken ct) =>
+        SendAsync<Category>(HttpMethod.Put, $"lists/{list}/categories/{category.Id}", Json(category), ct, saved => saved.Id == category.Id);
 
     public Task DeleteCategoryAsync(Guid list, Guid id, CancellationToken ct) => SendAsync(HttpMethod.Delete, $"lists/{list}/categories/{id}", null, ct);
 
-    public Task PutProductAsync(Guid list, Product product, CancellationToken ct) => SendAsync(HttpMethod.Put, $"lists/{list}/products/{product.Id}", Json(product), ct);
+    public Task PutProductAsync(Guid list, Product product, CancellationToken ct) =>
+        SendAsync<Product>(HttpMethod.Put, $"lists/{list}/products/{product.Id}", Json(product), ct, saved => saved.Id == product.Id);
 
     public Task DeleteProductAsync(Guid list, Guid id, CancellationToken ct) => SendAsync(HttpMethod.Delete, $"lists/{list}/products/{id}", null, ct);
 
@@ -156,10 +159,11 @@ internal sealed class AppApiClient : IDisposable
         content.Headers.ContentType = new MediaTypeHeaderValue(contentType);
         using var response = await SendRawAsync(HttpMethod.Put, $"lists/{list}/products/{product}/image", content, TransferTimeout, ct);
         await EnsureSuccessAsync(response, ct);
-        return await ReadAsync<Product>(response, RecordFormat.Options, ct);
+        return await ReadAsync<Product>(response, RecordFormat.Options, ct, saved => saved.Id == product);
     }
 
-    public Task DeleteImageAsync(Guid list, Guid product, CancellationToken ct) => SendAsync(HttpMethod.Delete, $"lists/{list}/products/{product}/image", null, ct);
+    public Task DeleteImageAsync(Guid list, Guid product, CancellationToken ct) =>
+        SendAsync<Product>(HttpMethod.Delete, $"lists/{list}/products/{product}/image", null, ct, saved => saved.Id == product);
 
     public async Task<byte[]> ImageAsync(Guid id, CancellationToken ct)
     {
@@ -170,13 +174,15 @@ internal sealed class AppApiClient : IDisposable
 
     // ---- Sales and shifts ------------------------------------------------------------------------------------------
 
-    public Task<SalesAnswer> PostSalesAsync(SalesInput input, CancellationToken ct) => SendAsync<SalesAnswer>(HttpMethod.Post, "sales", Json(input), ct);
+    public Task<SalesAnswer> PostSalesAsync(SalesInput input, CancellationToken ct) => SendAsync<SalesAnswer>(HttpMethod.Post, "sales", Json(input), ct, answer => answer.Results is not null);
 
-    public Task<Sale> CancelSaleAsync(Guid saleId, CancelInput input, CancellationToken ct) => SendAsync<Sale>(HttpMethod.Post, $"sales/{saleId}/cancel", Json(input), ct);
+    public Task<Sale> CancelSaleAsync(Guid saleId, CancelInput input, CancellationToken ct) =>
+        SendAsync<Sale>(HttpMethod.Post, $"sales/{saleId}/cancel", Json(input), ct, cancellation => cancellation.Id == input.Id);
 
-    public Task<Shift> PutShiftAsync(Guid id, ShiftInput input, CancellationToken ct) => SendAsync<Shift>(HttpMethod.Put, $"shifts/{id}", Json(input), ct);
+    public Task<Shift> PutShiftAsync(Guid id, ShiftInput input, CancellationToken ct) => SendAsync<Shift>(HttpMethod.Put, $"shifts/{id}", Json(input), ct, shift => shift.Id == id);
 
-    public Task<Shift> CloseShiftAsync(Guid id, ShiftCloseInput input, CancellationToken ct) => SendAsync<Shift>(HttpMethod.Post, $"shifts/{id}/close", Json(input), ct);
+    public Task<Shift> CloseShiftAsync(Guid id, ShiftCloseInput input, CancellationToken ct) =>
+        SendAsync<Shift>(HttpMethod.Post, $"shifts/{id}/close", Json(input), ct, shift => shift.Id == id);
 
     public Task<FeedAnswer> FeedAsync(Guid list, long after, CancellationToken ct) => GetAsync<FeedAnswer>($"lists/{list}/feed?after={after}&limit=500", ct);
 
@@ -196,19 +202,39 @@ internal sealed class AppApiClient : IDisposable
 
     private static JsonContent Json<T>(T body) => JsonContent.Create(body, options: RecordFormat.Options);
 
-    private Task<T> GetAsync<T>(string path, CancellationToken ct) => SendAsync<T>(HttpMethod.Get, path, null, ct);
+    private Task<T> GetAsync<T>(string path, CancellationToken ct, Func<T, bool>? isAnswer = null) => SendAsync(HttpMethod.Get, path, null, ct, isAnswer);
 
-    private async Task<T> SendAsync<T>(HttpMethod method, string path, HttpContent? content, CancellationToken ct)
+    /// <param name="isAnswer">What makes the body the answer to this call (the record has the id that was sent); anything else is not TapSale's.</param>
+    private async Task<T> SendAsync<T>(HttpMethod method, string path, HttpContent? content, CancellationToken ct, Func<T, bool>? isAnswer = null)
     {
         using var response = await SendRawAsync(method, path, content, RequestTimeout, ct);
         await EnsureSuccessAsync(response, ct);
-        return await ReadAsync<T>(response, RecordFormat.Options, ct);
+        return await ReadAsync(response, RecordFormat.Options, ct, isAnswer);
     }
 
+    /// <summary>A call whose answer has no body (204). A page in its place – the sign-in of a hotel's network – is no answer of TapSale.</summary>
     private async Task SendAsync(HttpMethod method, string path, HttpContent? content, CancellationToken ct)
     {
         using var response = await SendRawAsync(method, path, content, RequestTimeout, ct);
         await EnsureSuccessAsync(response, ct);
+        var body = await response.Content.ReadAsByteArrayAsync(ct);
+        if (body.Length > 0 && !IsJson(body))
+        {
+            throw NotTapSale();
+        }
+    }
+
+    private static bool IsJson(byte[] body)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(body);
+            return true;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
     }
 
     private async Task<HttpResponseMessage> SendRawAsync(HttpMethod method, string path, HttpContent? content, TimeSpan timeout, CancellationToken ct)
@@ -236,16 +262,19 @@ internal sealed class AppApiClient : IDisposable
         }
     }
 
-    private async Task<T> ReadAsync<T>(HttpResponseMessage response, JsonSerializerOptions options, CancellationToken ct)
+    private async Task<T> ReadAsync<T>(HttpResponseMessage response, JsonSerializerOptions options, CancellationToken ct, Func<T, bool>? isAnswer = null)
     {
+        T? answer;
         try
         {
-            return await response.Content.ReadFromJsonAsync<T>(options, ct) ?? throw NotTapSale();
+            answer = await response.Content.ReadFromJsonAsync<T>(options, ct);
         }
-        catch (Exception exception) when (exception is JsonException or NotSupportedException)
+        catch (Exception exception) when (exception is JsonException or NotSupportedException or InvalidOperationException)
         {
             throw NotTapSale(exception);
         }
+
+        return answer is not null && isAnswer?.Invoke(answer) != false ? answer : throw NotTapSale();
     }
 
     /// <summary>A failure as the outbox and the person need it: what to do with the call, and the sentence of the host (or ours).</summary>
@@ -267,13 +296,19 @@ internal sealed class AppApiClient : IDisposable
         }
 
         var status = response.StatusCode;
+        if (status < HttpStatusCode.BadRequest)
+        {
+            // a redirect that cannot be followed, to the sign-in page of a network for example: TapSale never answers so
+            throw NotTapSale();
+        }
+
         var code = error?.Error ?? "";
         var failure = status switch
         {
             HttpStatusCode.Unauthorized => ApiFailure.SignedOut,
             HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests => ApiFailure.Later,
             >= HttpStatusCode.InternalServerError => ApiFailure.Later,
-            HttpStatusCode.Forbidden or HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed when code.Length == 0 => ApiFailure.NotAvailable,
+            _ when code.Length == 0 => ApiFailure.NotAvailable,
             _ => ApiFailure.Refused,
         };
         throw new ApiException(failure, error?.Message is { Length: > 0 } message ? message : MessageOf(status), status, code, error?.Field);

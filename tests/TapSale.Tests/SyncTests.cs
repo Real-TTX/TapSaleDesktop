@@ -203,19 +203,215 @@ public sealed class SyncTests : IDisposable
         Assert.Equal(4, host.VersionsOf(fest.Key.ListId).Count);
     }
 
+    // ---- A 4xx without a code is not yet an answer of TapSale ----------------------------------------------------------
+
     [Theory]
-    [InlineData(HttpStatusCode.Forbidden)]
-    [InlineData(HttpStatusCode.NotFound)]
-    public async Task An_app_that_is_switched_off_at_the_host_loses_nothing(HttpStatusCode status)
+    [InlineData(ConnectionKind.MatCloud, HttpStatusCode.Forbidden)] // MatCloud's guard: the app is switched off
+    [InlineData(ConnectionKind.Server, HttpStatusCode.NotFound)] // another site at that address
+    [InlineData(ConnectionKind.Server, HttpStatusCode.BadRequest)]
+    [InlineData(ConnectionKind.Server, HttpStatusCode.RequestEntityTooLarge)] // a proxy
+    public async Task A_host_where_tapsale_does_not_answer_refuses_nothing(ConnectionKind kind, HttpStatusCode status)
     {
-        // MatCloud's guard and a proxy answer without a code of TapSale: nothing was decided about the call
+        var host = kind == ConnectionKind.MatCloud ? _data.AddCloud() : _data.AddServer();
+        var connection = await TestData.ConnectAsync(host, FakeTapSale.Anna, kind);
+        var fest = TestData.NewEvent(connection);
+        await TestData.Sync(connection);
+        ShiftService.Open(fest.Key, "50");
+        var first = TestData.Sell(fest.Key, (fest.Beer, 1));
+        TestData.Sell(fest.Key, (fest.Beer, 2));
+
+        // switched off in the middle of a run: the person was asked for already, the calls of the outbox meet the guard
+        host.Meanwhile = _ => host.FailsWithoutBody = status;
+        host.Requests.Clear();
+        var exception = await Assert.ThrowsAsync<ApiException>(() => TestData.Sync(connection));
+        Assert.Equal((ApiFailure.NotAvailable, status), (exception.Failure, exception.Status));
+        Assert.Equal(["GET me", "PUT shifts", "GET me"], host.Requests.Select(Short)); // asked once, then the run ended
+        Assert.Equal((3, 0), (TestData.Pending(connection), RefusedService.Count));
+
+        // the same with the sales in front
+        host.Meanwhile = null;
+        host.FailsWithoutBody = null;
+        host.Blocks = ("^POST sales", status);
+        host.Meanwhile = call => host.FailsWithoutBody = call.StartsWith("PUT shifts/", StringComparison.Ordinal) ? status : null;
+        host.Requests.Clear();
+        await Assert.ThrowsAsync<ApiException>(() => TestData.Sync(connection));
+        Assert.Equal(["GET me", "PUT shifts", "POST sales", "GET me"], host.Requests.Select(Short));
+        Assert.Equal((2, 0), (TestData.Pending(connection), RefusedService.Count));
+        Assert.True(SaleService.Find(fest.Key, first.Id)!.IsPending);
+        Assert.Equal(1050, ReportService.Build(fest.Key).RevenueCents);
+
+        host.Meanwhile = null;
+        host.FailsWithoutBody = null;
+        host.Blocks = null;
+        await TestData.Sync(connection);
+        Assert.Equal((0, 2), (TestData.Pending(connection), host.SalesOf(fest.Key.ListId).Count));
+    }
+
+    [Fact]
+    public async Task A_refusal_without_a_code_counts_when_tapsale_answers_there()
+    {
+        var host = _data.AddServer();
+        var connection = await TestData.ConnectAsync(host, FakeTapSale.Anna);
+        var fest = TestData.NewEvent(connection);
+        await TestData.Sync(connection);
+        TestData.Sell(fest.Key, (fest.Beer, 1));
+        TestData.Sell(fest.Key, (fest.Sausage, 1));
+        ListService.Update(fest.Key, "Herbstfest", CategoryDisplayMode.Filter, true);
+        ListService.DeleteProduct(fest.Key, fest.Deposit.Id);
+        host.Blocks = ("^POST sales|^PUT lists/[^/]+$", HttpStatusCode.RequestEntityTooLarge);
+        host.Requests.Clear();
+        await TestData.Sync(connection);
+
+        // the batch, then one by one; each time TapSale is asked whether it is there
+        Assert.Equal(["GET me", "POST sales", "GET me", "POST sales", "GET me", "POST sales", "GET me", "PUT lists", "GET me", "DELETE lists/products"], host.Requests.Take(10).Select(Short));
+        Assert.Equal(0, TestData.Pending(connection));
+        Assert.Equal((2, 750), RefusedService.Of(fest.Key));
+        Assert.Contains(RefusedService.List(), entry => entry is { Kind: OutboxKind.ListPut, IsSale: false } && entry.Message.Contains("413", StringComparison.Ordinal));
+        Assert.Equal("Sommerfest", ListService.Get(fest.Key).Name);
+    }
+
+    [Fact]
+    public async Task Deleting_what_is_gone_already_is_done_also_without_a_code()
+    {
+        var host = _data.AddServer();
+        var connection = await TestData.ConnectAsync(host, FakeTapSale.Anna);
+        var fest = TestData.NewEvent(connection);
+        await TestData.Sync(connection);
+        ListService.DeleteProduct(fest.Key, fest.Sausage.Id);
+        host.Blocks = ("^DELETE ", HttpStatusCode.NotFound);
+        await TestData.Sync(connection);
+        Assert.Equal((0, 0), (TestData.Pending(connection), RefusedService.Count));
+    }
+
+    [Fact]
+    public async Task Signed_out_behind_an_answer_without_a_code_is_signed_out_and_keeps_everything()
+    {
         var host = _data.AddCloud();
         var connection = await TestData.ConnectAsync(host, FakeTapSale.Anna, ConnectionKind.MatCloud);
-        TestData.NewEvent(connection);
-        host.FailsWithoutBody = status;
-        Assert.Equal(ApiFailure.NotAvailable, (await Assert.ThrowsAsync<ApiException>(() => TestData.Sync(connection))).Failure);
-        Assert.Equal(6, TestData.Pending(connection));
+        var fest = TestData.NewEvent(connection);
+        await TestData.Sync(connection);
+        TestData.Sell(fest.Key, (fest.Beer, 1));
+        TestData.Sell(fest.Key, (fest.Beer, 1));
+        host.Blocks = ("^POST sales", HttpStatusCode.Forbidden);
+        host.Meanwhile = _ => host.ForgetTokens(); // between GET me at the start and the sales
+
+        SyncService.RunsInBackground = true;
+        SyncService.Start(connection.Id);
+        await Until(() => ConnectionService.Get(connection.Id).IsSignedOut);
+        Assert.Equal((2, 0), (TestData.Pending(connection), RefusedService.Count));
+        Assert.Equal(2, SaleService.History(fest.Key, new SaleFilter()).Count);
+    }
+
+    [Fact]
+    public async Task The_status_says_what_the_host_said_and_the_sales_go_when_it_is_back()
+    {
+        var host = _data.AddCloud();
+        var connection = await TestData.ConnectAsync(host, FakeTapSale.Anna, ConnectionKind.MatCloud);
+        var fest = TestData.NewEvent(connection);
+        SyncService.RunsInBackground = true;
+        SyncService.Start(connection.Id);
+        await Until(() => TestData.Pending(connection) == 0 && SyncService.StatusOf(ConnectionService.Get(connection.Id)).State == ConnectionState.Online);
+
+        host.FailsWithoutBody = HttpStatusCode.Forbidden;
+        TestData.Sell(fest.Key, (fest.Beer, 1));
+        await Until(() => SyncService.StatusOf(ConnectionService.Get(connection.Id)).State == ConnectionState.Offline);
+        Assert.Equal(FakeTapSale.GuardMessage, SyncService.StatusOf(ConnectionService.Get(connection.Id)).Message);
+        Assert.Equal((1, 0), (TestData.Pending(connection), RefusedService.Count));
+
+        host.FailsWithoutBody = null;
+        SyncService.Kick(connection.Id);
+        await Until(() => host.SalesOf(fest.Key.ListId).Count == 1 && TestData.Pending(connection) == 0);
+    }
+
+    // ---- A 2xx that is not what the API promises -----------------------------------------------------------------------
+
+    public static TheoryData<string, HttpStatusCode, string> PagesOfOthers()
+    {
+        var data = new TheoryData<string, HttpStatusCode, string>();
+        foreach (var call in new[]
+                 {
+                     "^PUT lists/[^/]+$", "^PUT lists/[^/]+/categories/", "^PUT lists/[^/]+/products/[^/]+$", "^PUT lists/[^/]+/order", "^PUT lists/[^/]+/products/[^/]+/image", "^PUT shifts/",
+                     "^POST sales$", "^POST sales/[^/]+/cancel", "^POST shifts/[^/]+/close", "^DELETE lists/[^/]+/products/[^/]+/image", "^DELETE lists/[^/]+/products/[^/]+$",
+                     "^DELETE lists/[^/]+/categories/", "^DELETE lists/[^/]+$",
+                 })
+        {
+            data.Add(call, HttpStatusCode.OK, "<html>Willkommen im Hotel</html>");
+            data.Add(call, HttpStatusCode.Found, "<html>Weiter zur Anmeldung</html>");
+            if (!call.Contains("order", StringComparison.Ordinal) && (!call.StartsWith("^DELETE", StringComparison.Ordinal) || call.EndsWith("image", StringComparison.Ordinal)))
+            {
+                data.Add(call, HttpStatusCode.OK, """{"status":"login"}"""); // where a record is promised
+            }
+        }
+
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(PagesOfOthers))]
+    public async Task The_page_of_a_hotels_network_takes_no_call_out_of_the_outbox(string call, HttpStatusCode status, string body)
+    {
+        var host = _data.AddServer();
+        var connection = await TestData.ConnectAsync(host, FakeTapSale.Anna);
+        var old = TestData.NewEvent(connection, "Altes Fest");
+        await TestData.Sync(connection);
+
+        // one of every kind
+        var fest = TestData.NewEvent(connection);
+        ListService.SetImage(fest.Key, fest.Beer.Id, ListTests.Png);
+        ListService.Reorder(fest.Key, null, [fest.Sausage.Id, fest.Beer.Id]);
+        var shift = ShiftService.Open(fest.Key, "100").Shift;
+        var sale = TestData.Sell(fest.Key, (fest.Beer, 1));
+        TestData.Sell(fest.Key, (fest.Beer, 2));
+        SaleService.Cancel(fest.Key, sale.Id);
+        ShiftService.Close(connection.Id, shift.Id, "107");
+        ListService.RemoveImage(fest.Key, fest.Beer.Id);
+        ListService.DeleteProduct(fest.Key, fest.DepositReturn.Id);
+        ListService.DeleteCategory(fest.Key, fest.Drinks.Id);
+        ListService.Delete(old.Key, "Altes Fest");
+        var kinds = TapSaleStore.Read(store => store.Outbox(connection.Id)).Select(entry => entry.Kind).ToList();
+        Assert.Equal(Enum.GetValues<OutboxKind>().Order(), kinds.Distinct().Order());
+
+        host.Answers = (call, status, body);
+        Assert.True((await Assert.ThrowsAsync<ApiException>(() => TestData.Sync(connection))).KeepsCall);
+        var left = TapSaleStore.Read(store => store.Outbox(connection.Id)).Select(entry => entry.Kind).ToList();
+        Assert.NotEmpty(left);
+        Assert.Equal(kinds.TakeLast(left.Count), left); // what was answered by TapSale went, the rest waits in its order
         Assert.Equal(0, RefusedService.Count);
+
+        host.Answers = null;
+        await TestData.Sync(connection);
+        Assert.Equal((0, 0), (TestData.Pending(connection), RefusedService.Count));
+        var there = host.Lists.Single();
+        Assert.Equal(("Sommerfest", 3, 0), (there.Name, there.Products.Count, there.Categories.Count));
+        Assert.Equal(3, host.SalesOf(fest.Key.ListId).Count);
+        Assert.Equal(10700, Assert.Single(host.ShiftsOf(fest.Key.ListId)).CountedCents);
+    }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("<html>Willkommen im Hotel</html>")]
+    public async Task No_lists_from_somebody_else_remove_nothing_here(string body)
+    {
+        var host = _data.AddServer();
+        var connection = await TestData.ConnectAsync(host, FakeTapSale.Anna);
+        var fest = TestData.NewEvent(connection);
+        await TestData.Sync(connection);
+        TestData.Sell(fest.Key, (fest.Beer, 1));
+        host.Share(fest.Key.ListId, FakeTapSale.Ben, ListRole.Seller); // something new: the lists are read
+        host.Answers = ("^GET lists$", HttpStatusCode.OK, body);
+        // a sale that is made while the lists are read still waits when they are taken
+        host.Meanwhile = call =>
+        {
+            if (call == "GET lists")
+            {
+                host.Meanwhile = null;
+                TestData.Sell(fest.Key, (fest.Beer, 1));
+            }
+        };
+        await Assert.ThrowsAsync<ApiException>(() => TestData.Sync(connection));
+        Assert.Equal("Sommerfest", ListService.Get(fest.Key).Name);
+        Assert.Equal(2, SaleService.History(fest.Key, new SaleFilter()).Count);
+        Assert.Equal((1, 0), (TestData.Pending(connection), RefusedService.Count));
     }
 
     [Fact]
@@ -326,10 +522,134 @@ public sealed class SyncTests : IDisposable
         Assert.Equal(0, RefusedService.Count);
     }
 
-    [Fact]
-    public async Task A_shift_that_is_open_elsewhere_already_is_taken_from_the_host()
+    // ---- A shift the host does not open ------------------------------------------------------------------------------
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // closed here as well before anything was sent
+    public async Task A_shift_that_is_open_elsewhere_already_lets_its_sales_go_without_it(bool closed)
     {
         var host = _data.AddServer();
+        var (connection, fest, there) = await WithAShiftAtAnotherTill(host);
+        var here = ShiftService.Open(fest.Key, "100").Shift;
+        var first = TestData.Sell(fest.Key, (fest.Beer, 1));
+        TestData.Sell(fest.Key, (fest.Sausage, 1));
+        SaleService.Cancel(fest.Key, first.Id);
+        if (closed)
+        {
+            ShiftService.Close(connection.Id, here.Id, "104");
+        }
+
+        host.Requests.Clear();
+        await TestData.Sync(connection);
+
+        Assert.Equal(["PUT shifts", "POST sales", "POST sales/cancel"], host.Requests.Where(call => !call.StartsWith("GET", StringComparison.Ordinal)).Select(Short)); // no closing
+        Assert.Equal(0, TestData.Pending(connection));
+        var note = Assert.Single(RefusedService.List()); // and none of the sales
+        Assert.Equal((OutboxKind.ShiftOpen, "shift_open", here.Id, false), (note.Kind, note.Error, note.Id, note.IsSale));
+        Assert.StartsWith("Du hast hier schon eine offene Schicht.", note.Message);
+        Assert.Contains("ohne Schicht übertragen", note.Message);
+
+        Assert.Equal(3, host.SalesOf(fest.Key.ListId).Count);
+        Assert.All(host.SalesOf(fest.Key.ListId).Where(sale => sale.Kind == SaleKind.Sale), sale => Assert.Null(sale.ShiftId));
+        Assert.Equal((there.Id, null), (Assert.Single(host.ShiftsOf(fest.Key.ListId)).Id, host.ShiftsOf(fest.Key.ListId)[0].ClosedAt));
+        Assert.Null(ShiftService.Find(connection.Id, here.Id));
+        Assert.Equal(there.Id, ShiftService.Current(fest.Key)!.Shift.Id);
+        Assert.Equal((400, 3), (ReportService.Build(fest.Key).RevenueCents, SaleService.History(fest.Key, new SaleFilter()).Count));
+
+        // the next sale goes into the shift the host knows
+        Assert.Equal(there.Id, TestData.Sell(fest.Key, (fest.Beer, 1)).ShiftId);
+        await TestData.Sync(connection);
+        Assert.Equal((0, 1), (TestData.Pending(connection), RefusedService.Count));
+    }
+
+    [Fact]
+    public async Task The_sales_lose_the_refused_shift_in_one_step_with_it()
+    {
+        var host = _data.AddServer();
+        var (connection, fest, _) = await WithAShiftAtAnotherTill(host);
+        var here = ShiftService.Open(fest.Key, "100").Shift;
+        var before = TestData.Sell(fest.Key, (fest.Beer, 1));
+        Sale? meanwhile = null;
+        host.Meanwhile = call =>
+        {
+            if (call.StartsWith("PUT shifts/", StringComparison.Ordinal))
+            {
+                host.Meanwhile = null;
+                meanwhile = TestData.Sell(fest.Key, (fest.Sausage, 1)); // sold while the refusal is on its way
+                TapSaleStore.BeforeCommitForTests = () => throw new IOException("the power went off");
+            }
+        };
+        await Assert.ThrowsAsync<IOException>(() => TestData.Sync(connection));
+        TapSaleStore.BeforeCommitForTests = null;
+        TestData.Restart();
+
+        // nothing of it happened: the shift, its sales and their calls belong together as before
+        Assert.Equal(here.Id, ShiftService.Current(fest.Key)!.Shift.Id);
+        Assert.Equal((3, 0), (TestData.Pending(connection), RefusedService.Count));
+        Assert.All(TapSaleStore.Read(store => store.Outbox(connection.Id)).Where(call => call.Kind == OutboxKind.Sale), call => Assert.Equal(here.Id, OutboxSender.SaleOf(call).ShiftId));
+
+        await TestData.Sync(connection);
+        Assert.Equal([before.Id, meanwhile!.Id], host.SalesOf(fest.Key.ListId).Select(sale => sale.Id));
+        Assert.All(SaleService.History(fest.Key, new SaleFilter()), entry => Assert.Null(entry.Sale.ShiftId));
+        Assert.Equal(OutboxKind.ShiftOpen, Assert.Single(RefusedService.List()).Kind);
+    }
+
+    [Fact]
+    public async Task After_a_refused_shift_the_sales_here_have_none_also_while_they_still_wait()
+    {
+        var host = _data.AddServer();
+        var (connection, fest, _) = await WithAShiftAtAnotherTill(host);
+        ShiftService.Open(fest.Key, "100");
+        var sale = TestData.Sell(fest.Key, (fest.Beer, 1));
+        host.Meanwhile = call => host.IsOffline = call.StartsWith("PUT shifts/", StringComparison.Ordinal); // the network goes after the refusal
+        await Assert.ThrowsAsync<ApiException>(() => TestData.Sync(connection));
+        TestData.Restart();
+
+        var entry = SaleService.Find(fest.Key, sale.Id)!;
+        Assert.Equal((null, true), (entry.Sale.ShiftId, entry.IsPending));
+        Assert.Null(ShiftService.Current(fest.Key));
+        Assert.Null(TestData.Sell(fest.Key, (fest.Beer, 1)).ShiftId); // selling goes on
+        Assert.Equal((2, 1), (TestData.Pending(connection), RefusedService.Count));
+
+        host.Meanwhile = null;
+        host.IsOffline = false;
+        await TestData.Sync(connection);
+        Assert.Equal((0, 1, 2), (TestData.Pending(connection), RefusedService.Count, host.SalesOf(fest.Key.ListId).Count));
+    }
+
+    [Fact]
+    public async Task Any_refusal_of_a_shift_lets_its_sales_go_and_those_of_other_shifts_alone()
+    {
+        var host = _data.AddServer();
+        var connection = await TestData.ConnectAsync(host, FakeTapSale.Anna);
+        var fest = TestData.NewEvent(connection);
+        await TestData.Sync(connection);
+        var first = ShiftService.Open(fest.Key, "100").Shift;
+        var a = TestData.Sell(fest.Key, (fest.Beer, 1));
+        ShiftService.Close(connection.Id, first.Id, "103,50");
+        var second = ShiftService.Open(fest.Key, "50").Shift;
+        var b = TestData.Sell(fest.Key, (fest.Beer, 1));
+        host.Refuses = ("PUT shifts/", HttpStatusCode.UnprocessableEntity, "invalid"); // the first one only
+        await TestData.Sync(connection);
+
+        Assert.Equal(0, TestData.Pending(connection));
+        Assert.Equal(first.Id, Assert.Single(RefusedService.List()).Id);
+        Assert.Equal((null, second.Id), (host.SalesOf(fest.Key.ListId).Single(sale => sale.Id == a.Id).ShiftId, host.SalesOf(fest.Key.ListId).Single(sale => sale.Id == b.Id).ShiftId));
+        Assert.Equal(second.Id, Assert.Single(host.ShiftsOf(fest.Key.ListId)).Id);
+
+        // a shift nothing was sold in: the note has nothing to say about sales
+        ShiftService.Close(connection.Id, second.Id, "53,50");
+        ShiftService.Open(fest.Key, "20");
+        RefusedService.Remove(RefusedService.List()[0]);
+        host.Refuses = ("PUT shifts/", HttpStatusCode.UnprocessableEntity, "invalid");
+        await TestData.Sync(connection);
+        Assert.Equal("Abgelehnt: invalid", Assert.Single(RefusedService.List()).Message);
+    }
+
+    /// <summary>The same account has a shift open at a second till; this one does not know of it yet.</summary>
+    private async Task<(Connection Connection, Event Fest, Shift There)> WithAShiftAtAnotherTill(FakeTapSale host)
+    {
         var connection = await TestData.ConnectAsync(host, FakeTapSale.Anna);
         var fest = TestData.NewEvent(connection);
         await TestData.Sync(connection);
@@ -338,19 +658,8 @@ public sealed class SyncTests : IDisposable
         await TestData.Sync(second);
         var there = ShiftService.Open(new ListKey(second.Id, fest.Key.ListId), "50").Shift;
         await TestData.Sync(second);
-
         _data.UseComputer("kasse-1");
-        ShiftService.Open(fest.Key, "100");
-        var sale = TestData.Sell(fest.Key, (fest.Beer, 1));
-        await TestData.Sync(connection);
-
-        Assert.Equal(there.Id, ShiftService.Current(fest.Key)!.Shift.Id);
-        Assert.Contains(RefusedService.List(), entry => entry is { Kind: OutboxKind.ShiftOpen, Error: "shift_open" });
-        var refused = RefusedService.List().Single(entry => entry.IsSale);
-        Assert.Equal(sale.Id, refused.Id);
-        RefusedService.SendAgain(refused, withoutShift: true);
-        await TestData.Sync(connection);
-        Assert.Single(host.SalesOf(fest.Key.ListId));
+        return (connection, fest, there);
     }
 
     [Fact]
@@ -536,6 +845,9 @@ public sealed class SyncTests : IDisposable
         await TestData.Sync(connection);
         Assert.Equal((0, 0), (RefusedService.Count, TestData.Pending(connection)));
     }
+
+    /// <summary>"PUT lists/…/products/…" as "PUT lists/products": what was called, without the ids.</summary>
+    private static string Short(string call) => string.Join('/', call.Split('?')[0].Split('/').Where(part => !Guid.TryParse(part, out _)));
 
     private static async Task Until(Func<bool> condition)
     {

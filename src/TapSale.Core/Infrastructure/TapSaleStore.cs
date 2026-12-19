@@ -353,6 +353,9 @@ internal sealed class StoreSession(SqliteConnection connection, SqliteTransactio
         Query("SELECT Sequence, ConnectionId, Kind, ListId, RecordId, Json, CreateDate FROM Outbox WHERE ConnectionId = $connection ORDER BY Sequence LIMIT $limit", ReadOutbox,
             ("$connection", Text(connectionId)), ("$limit", limit));
 
+    /// <summary>Another body for a call that waits; its place in the order stays.</summary>
+    public void ReplaceOutbox(long sequence, string json) => Execute("UPDATE Outbox SET Json = $json WHERE Sequence = $sequence", ("$sequence", sequence), ("$json", json));
+
     public void RemoveOutbox(long sequence) => Execute("DELETE FROM Outbox WHERE Sequence = $sequence", ("$sequence", sequence));
 
     public List<OutboxEntry> OutboxOf(ListKey key) =>

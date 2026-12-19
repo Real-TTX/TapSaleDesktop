@@ -65,7 +65,10 @@ src/TapSale          the app: App (start, single instance, setup, tray, notifica
   only that call out. Sales go in batches of at most 100 that follow each other.
 - **A refused sale is never dropped**: it goes to "Nicht übertragen" (`RefusedEntry`), out of the numbers of the list, until the person sends it again (also without its
   shift), or removes it. Another refused call leaves a note, its local effect is undone and the host's state is read again.
-- **403/404/405 without a code of TapSale** (MatCloud's guard, a proxy, an older server) decides nothing about the call: `ApiFailure.NotAvailable` keeps the outbox.
+- **Only TapSale can refuse.** A 4xx without `error` (MatCloud's guard, a proxy, another site) is `ApiFailure.NotAvailable`: `OutboxSender.EnsureIsAnswerAsync` asks `GET me` once, and
+  the refusal counts only if TapSale answers there. 401 there signs out; anything else ends the run, the call stays and the status shows what was said.
+- **A 2xx has to be the answer to that call**: `AppApiClient` checks the id of the record (`isAnswer`), an empty body where 204 is promised, a state for `GET lists`. The page of a
+  hotel's network or a redirect to it is "unreachable" and takes nothing out of the outbox. A new call gets its check too.
 - **The host's lists replace the local ones, except a list with a catalogue call still waiting.** Another role or scope, or a list that comes back, reads its feed from 0;
   all pages are read first and then replace what was there.
 - **An outbox belongs to one person.** Signing in as somebody else makes another connection; 401 only marks the connection signed out.
@@ -89,8 +92,9 @@ src/TapSale          the app: App (start, single instance, setup, tray, notifica
 ## Decisions
 
 - **Selling needs no shift.** With an open shift every sale of the person at that list goes into it.
-- **A shift that is open elsewhere already** (the same account at two tills, one of them offline): the host refuses the second one, its sales are kept under "Nicht
-  übertragen", and "Ohne Schicht senden" books them. The app does not guess a shift.
+- **A shift the host refuses** (the same account has one open at another till, `shift_open`): in one transaction the shift goes from here, its closing is taken out of the outbox and
+  its sales lose the `shiftId`, so they are booked without a shift instead of being refused one by one; a note under "Nicht übertragen" says so (`OutboxSender.ReleaseShift`, as on iOS).
+  "Ohne Schicht senden" stays for a single sale the host refuses with `shift_unknown` (sold outside the time of its shift).
 - **A list with one's own open shift is not archived here**; when somebody else archives it, the till stays open until that shift is closed (nothing is sold any more).
 - **The tiles are made again only when the list itself changed** (`TillPage.Signature`): the sales of other tills must not replace a tile under a finger.
 - **"Übertragen nach …"** asks the host to take the list first (`PUT lists/{id}`); only then everything moves in one transaction into the outbox of the target, every version

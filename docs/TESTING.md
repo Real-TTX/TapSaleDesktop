@@ -18,4 +18,7 @@ They need the two accounts of that document and play several computers of both p
 5. A list of this computer moves with its shift, its cancellation and two versions of a product; the report is the same before and after.
 6. A token that was taken away: signed out, nothing lost, the waiting sale goes after signing in again.
 
+7. A list in won and one in francs, the server's word about the currency.
+8. Tax rates, barcodes and the texts of a receipt: set, taken away, read by a fresh computer, moved with every version.
+
 The lists are called `Live-…` and are deleted at the end, with their sales; a run that broke off leaves one behind.

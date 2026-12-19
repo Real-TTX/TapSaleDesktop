@@ -276,6 +276,50 @@ public sealed class LiveTests : IDisposable
         Assert.Equal((0, 0), (TestData.Pending(admin), RefusedService.Count));
     }
 
+    [LiveFact]
+    public async Task Tax_rates_barcodes_and_the_texts_of_a_receipt()
+    {
+        var admin = await ConnectAsync(Admin, "d");
+        Assert.True(admin is { CanTax: true, CanBarcode: true, CanReceipt: true });
+        var key = ListService.Create(admin.Id, _run + "-Beleg", receipt: new ReceiptTexts("Verein\nFestplatz 1", "Danke!")).Key;
+        ProductInput Cola(string price, string? tax, string? code) => new("Cola", price, ProductKind.Product, null, "#167D6D", "drink", true, tax, code);
+        var cola = ListService.SaveProduct(key, null, Cola("2,50", "19", "4006381333931"));
+        TestData.Sell(key, (cola, 2));
+        await TestData.Sync(admin);
+        var there = ListService.Get(key).List;
+        Assert.Equal(("Verein\nFestplatz 1", "Danke!", 1900, "4006381333931"), (there.ReceiptHeader, there.ReceiptFooter, there.Products[0].TaxRate, there.Products[0].Barcode));
+
+        // another rate is a version of its own, and what is taken away is gone there too; the sale keeps its rate
+        ListService.SaveProduct(key, cola.Id, Cola("2,50", "7", ""));
+        ListService.Update(key, _run + "-Beleg", CategoryDisplayMode.Filter, true, receipt: new ReceiptTexts("", "Danke!"));
+        await TestData.Sync(admin);
+        TestData.Sell(key, (ListService.Get(key).List.Products[0], 1));
+        await TestData.Sync(admin);
+        there = ListService.Get(key).List;
+        Assert.Equal((null, "Danke!", 700, null), (there.ReceiptHeader, there.ReceiptFooter, there.Products[0].TaxRate, there.Products[0].Barcode));
+
+        // a fresh computer reads the same from the server
+        _data.UseComputer("d2");
+        var second = await ConnectAsync(Admin, "d2");
+        await TestData.Sync(second);
+        Assert.Equal([(700, 250L), (1900, 500L)], ReportService.Build(new ListKey(second.Id, key.ListId)).ByTax.Select(row => (row.TaxRate ?? 0, row.GrossCents)).Order());
+        _data.UseComputer("kasse-1");
+
+        // a list of this computer moves with every rate a product was sold at
+        var here = ConnectionService.AddLocal("Anna");
+        var fair = ListService.Create(here.Id, _run + "-Umzug").Key;
+        var tea = ListService.SaveProduct(fair, null, Cola("3", "19", "12345670"));
+        TestData.Sell(fair, (tea, 1));
+        TestData.Sell(fair, (ListService.SaveProduct(fair, tea.Id, Cola("3", "", "12345670")), 1));
+        var moved = await TransferService.MoveAsync(fair, admin.Id);
+        await TestData.Sync(admin);
+        Assert.Equal([0, 1900], ReportService.Build(moved.Key).ByTax.Select(row => row.TaxRate ?? 0).Order());
+        ListService.Delete(moved.Key, _run + "-Umzug");
+        ListService.Delete(key, _run + "-Beleg");
+        await TestData.Sync(admin);
+        Assert.Equal((0, 0), (TestData.Pending(admin), RefusedService.Count));
+    }
+
     /// <summary>The sign-in as the window does it; a browser over HTTP is the person who confirms the code.</summary>
     private async Task<Connection> ConnectAsync(string email, string computer)
     {

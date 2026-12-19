@@ -65,7 +65,8 @@ public static class ListService
 
     // ---- Lists -----------------------------------------------------------------------------------------------------
 
-    public static ListEntry Create(Guid connectionId, string name, CategoryDisplayMode mode = CategoryDisplayMode.Filter)
+    /// <param name="currency">ISO 4217; null: the euro.</param>
+    public static ListEntry Create(Guid connectionId, string name, CategoryDisplayMode mode = CategoryDisplayMode.Filter, string? currency = null)
     {
         var clean = CleanName(name, Limits.ListName, nameof(SaleList.Name));
         var entry = Change(store =>
@@ -76,6 +77,7 @@ public static class ListService
             {
                 Id = Guid.NewGuid(),
                 Name = clean,
+                Currency = CheckCurrency(currency ?? Currencies.Default, connection),
                 CategoryDisplayMode = mode,
                 Owner = connection.Person,
                 UpdatedAt = Moments.Clean(AppClock.UtcNow),
@@ -88,8 +90,8 @@ public static class ListService
         return entry;
     }
 
-    /// <summary>The name, how the till shows the categories, and whether the list is archived.</summary>
-    public static ListEntry Update(ListKey key, string name, CategoryDisplayMode mode, bool isActive)
+    /// <summary>The name, how the till shows the categories, whether the list is archived, and its currency (null: it stays; <see cref="CurrenciesOf"/>).</summary>
+    public static ListEntry Update(ListKey key, string name, CategoryDisplayMode mode, bool isActive, string? currency = null)
     {
         var clean = CleanName(name, Limits.ListName, nameof(SaleList.Name));
         return Edit(key, (store, entry) =>
@@ -99,10 +101,46 @@ public static class ListService
                 throw new BusinessException(T("Du hast hier noch eine Schicht offen. Schließe sie zuerst.", "You still have an open shift here. Close it first."));
             }
 
-            var list = entry.List with { Name = clean, CategoryDisplayMode = mode, IsActive = isActive };
+            if (currency is not null && currency != entry.List.Currency && !CurrenciesOf(store, entry).Any(allowed => allowed.Code == CheckCurrency(currency, entry.Connection)))
+            {
+                throw new BusinessException(T("Die Währung bleibt: An dieser Liste wurde schon verkauft oder gezählt, oder ihre Preise bräuchten andere Nachkommastellen.",
+                    "The currency stays: something was sold or counted at this list, or its prices would need other decimals."), nameof(SaleList.Currency));
+            }
+
+            var list = entry.List with { Name = clean, Currency = currency ?? entry.List.Currency, CategoryDisplayMode = mode, IsActive = isActive };
             Enqueue(store, entry.Connection, OutboxKind.ListPut, list.Id, list.Id, InputOf(list));
             return list;
         });
+    }
+
+    /// <summary>The currencies a list can have now, by their code; only its own once something was sold or counted, or when its host knows none but the euro.</summary>
+    public static IReadOnlyList<Currency> CurrenciesOf(ListKey key) => TapSaleStore.Read(store => Find(store, key) is { } entry ? CurrenciesOf(store, entry) : []);
+
+    private static List<Currency> CurrenciesOf(StoreSession store, ListEntry entry)
+    {
+        var sold = store.HasSales(entry.Key) || store.Shifts(entry.Key).Count > 0 || store.Refused().Any(refused => refused.IsSale && refused.ConnectionId == entry.Connection.Id && refused.ListId == entry.List.Id);
+        var own = entry.Currency;
+        return entry.Connection.CanCurrency
+            ? [.. Currencies.All.Where(other => Currencies.CanChange(own, other, sold, entry.List.Products.Count > 0)).UnionBy([own], other => other.Code)]
+            : [own];
+    }
+
+    /// <summary>The currency a new list begins with: that of the list that is open, else that of the region of this computer.</summary>
+    public static Currency CurrencyForNew() => Current?.Currency
+        ?? (System.Globalization.CultureInfo.CurrentCulture is { IsNeutralCulture: false, Name: { Length: > 0 } name } ? Currencies.OfRegion(new System.Globalization.RegionInfo(name).TwoLetterISORegionName) : null)
+        ?? Currencies.Of(null);
+
+    internal static BusinessException NoCurrencies(Connection connection) => new(F("{0} kennt nur Listen in Euro. Dafür braucht der Server ein Update.", "{0} only knows lists in euros. The server needs an update for this.",
+        ConnectionService.NameOf(connection)), nameof(SaleList.Currency));
+
+    private static string CheckCurrency(string code, Connection connection)
+    {
+        if (Currencies.Find(code) is null)
+        {
+            throw new BusinessException(T("Diese Währung gibt es nicht.", "This currency does not exist."), nameof(SaleList.Currency));
+        }
+
+        return code == Currencies.Default || connection.CanCurrency ? code : throw NoCurrencies(connection);
     }
 
     public static ListEntry SetArchived(ListKey key, bool archived)
@@ -255,11 +293,11 @@ public static class ListService
         {
             var list = entry.List;
             var name = CleanName(input.Name, Limits.ProductName, nameof(Product.Name));
-            if (!Money.TryParse(input.Price, Limits.MaxPriceCents, out var price))
+            if (!Money.TryParse(input.Price, entry.Currency, Limits.MaxPriceCents, out var price))
             {
                 throw new BusinessException(string.IsNullOrWhiteSpace(input.Price)
                     ? T("Bitte einen Preis angeben.", "Please enter a price.")
-                    : F("Das ist kein Preis. So geht es: {0}", "That is not a price. Like this: {0}", Money.Plain(350, CoreLanguage.Code)), nameof(Product.PriceCents));
+                    : F("Das ist kein Preis. So geht es: {0}", "That is not a price. Like this: {0}", Money.Plain(entry.Currency.Digits == 3 ? 3500 : 350, entry.Currency, CoreLanguage.Code)), nameof(Product.PriceCents));
             }
 
             if (!Enum.IsDefined(input.Kind))
@@ -292,8 +330,9 @@ public static class ListService
 
     public static Product SetProductArchived(ListKey key, Guid id, bool archived)
     {
-        var product = Get(key).List.Products.FirstOrDefault(existing => existing.Id == id) ?? throw Gone();
-        return SaveProduct(key, id, new ProductInput(product.Name, Money.Plain(product.PriceCents, "de"), product.Kind, product.CategoryId, product.Color, product.Icon, !archived));
+        var entry = Get(key);
+        var product = entry.List.Products.FirstOrDefault(existing => existing.Id == id) ?? throw Gone();
+        return SaveProduct(key, id, new ProductInput(product.Name, Money.Plain(product.PriceCents, entry.Currency, "de"), product.Kind, product.CategoryId, product.Color, product.Icon, !archived));
     }
 
     /// <summary>True when the product is in a sale we know: then it can only be archived.</summary>
@@ -377,7 +416,7 @@ public static class ListService
     internal static ListEntry? Find(StoreSession store, ListKey key) =>
         store.FindConnection(key.ConnectionId) is { } connection && store.FindList(key) is { } list ? new ListEntry(connection, list) : null;
 
-    internal static ListInput InputOf(SaleList list) => new() { Name = list.Name, CategoryDisplayMode = list.CategoryDisplayMode, IsActive = list.IsActive };
+    internal static ListInput InputOf(SaleList list) => new() { Name = list.Name, Currency = list.Currency, CategoryDisplayMode = list.CategoryDisplayMode, IsActive = list.IsActive };
 
     /// <summary>Writes the call into the outbox; "Dieser Computer" has none.</summary>
     internal static void Enqueue<T>(StoreSession store, Connection connection, OutboxKind kind, Guid listId, Guid recordId, T body)

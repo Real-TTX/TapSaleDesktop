@@ -46,6 +46,9 @@ public sealed record RefusedEntry
     /// <summary>The name of the list when it was refused: the list may be gone.</summary>
     public string ListName { get; init; } = "";
 
+    /// <summary>The currency of the list (ISO 4217), for the amounts of the sale; an entry from before there was a choice is in euros.</summary>
+    public string Currency { get; init; } = Currencies.Default;
+
     /// <summary>The code of the host (<see cref="SaleErrors"/>).</summary>
     public string Error { get; init; } = "";
 

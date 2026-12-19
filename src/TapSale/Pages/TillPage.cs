@@ -230,6 +230,9 @@ internal sealed class TillPage : UserControl
 
     public void Remove(Product product) => Cart.Remove(product);
 
+    /// <summary>The currency of the list that is open.</summary>
+    private Currency ListCurrency => Currencies.Of(_list?.List.Currency);
+
     /// <summary>Opens the payment of the order.</summary>
     public void Pay()
     {
@@ -240,7 +243,7 @@ internal sealed class TillPage : UserControl
 
         Message.Hide();
         var key = _list.Key;
-        var dialog = new PaymentDialog(CartOf(key).Checkout(key));
+        var dialog = new PaymentDialog(CartOf(key).Checkout(_list));
         dialog.CloseRequested += (_, _) => _overlay.Close();
         dialog.Booked += (_, sale) =>
         {
@@ -267,8 +270,8 @@ internal sealed class TillPage : UserControl
         {
             _overlay.Close();
             Message.Show(shift.IsOpen
-                ? F("Die Schicht ist offen, mit {0} in der Kasse.", "The shift is open, with {0} in the drawer.", Formats.Amount(shift.Shift.OpeningCents))
-                : F("Die Schicht ist geschlossen. Differenz: {0}.", "The shift is closed. Difference: {0}.", Formats.Signed(shift.Row.DifferenceCents ?? 0)),
+                ? F("Die Schicht ist offen, mit {0} in der Kasse.", "The shift is open, with {0} in the drawer.", Formats.Amount(shift.Shift.OpeningCents, dialog.Cash.Currency))
+                : F("Die Schicht ist geschlossen. Differenz: {0}.", "The shift is closed. Difference: {0}.", Formats.Signed(shift.Row.DifferenceCents ?? 0, dialog.Cash.Currency)),
                 shift.IsOpen || shift.Row.DifferenceCents == 0 ? InfoSeverity.Success : InfoSeverity.Warning);
             Refresh();
         };
@@ -284,7 +287,7 @@ internal sealed class TillPage : UserControl
         }
 
         if (SettingsService.Get().ConfirmReset && !await ConfirmDialog.AskAsync(Ui.WindowOf(this), T("Bestellung zurücksetzen?", "Reset the order?"),
-                F("{0} für {1} werden aus der Bestellung genommen. Verkauft ist noch nichts.", "{0} for {1} are taken out of the order. Nothing is sold yet.", Items(Cart.ItemCount), Formats.Amount(Cart.TotalCents)),
+                F("{0} für {1} werden aus der Bestellung genommen. Verkauft ist noch nichts.", "{0} for {1} are taken out of the order. Nothing is sold yet.", Items(Cart.ItemCount), Formats.Amount(Cart.TotalCents, ListCurrency)),
                 T("Zurücksetzen", "Reset"), isDestructive: true))
         {
             return;
@@ -380,7 +383,7 @@ internal sealed class TillPage : UserControl
         }
 
         var pictures = string.Concat(entry.List.Products.Select(product => ProductParts.PictureOf(entry.Key, product) is null ? '0' : '1'));
-        return $"{entry.Key} {entry.Name} {entry.List.Role} {entry.List.IsActive} {entry.List.CategoryDisplayMode} {_category} {settings.TillView} {settings.ShowLastChange} {pictures} "
+        return $"{entry.Key} {entry.Name} {entry.List.Currency} {entry.List.Role} {entry.List.IsActive} {entry.List.CategoryDisplayMode} {_category} {settings.TillView} {settings.ShowLastChange} {pictures} "
             + System.Text.Json.JsonSerializer.Serialize(new SaleList { Categories = entry.List.Categories, Products = entry.List.Products }, RecordFormat.Options);
     }
 
@@ -546,7 +549,7 @@ internal sealed class TillPage : UserControl
         var grid = new TileGrid { MinTileWidth = isRow ? 100000 : 212, Spacing = isRow ? 8 : 12 };
         foreach (var product in products)
         {
-            var tile = new ProductTile(entry.Key, product, isRow, Add, Remove);
+            var tile = new ProductTile(entry, product, isRow, Add, Remove);
             tile.Show(Cart.QuantityOf(product.Id));
             if (!_tiles.TryGetValue(product.Id, out var known))
             {
@@ -691,7 +694,7 @@ internal sealed class TillPage : UserControl
         }
 
         _count.Text = cart.IsEmpty ? "" : Items(cart.ItemCount);
-        _total.Text = Formats.Amount(cart.TotalCents);
+        _total.Text = Formats.Amount(cart.TotalCents, ListCurrency);
         ResetButton.IsVisible = !cart.IsEmpty;
         PayButton.IsEnabled = !cart.IsEmpty && _list is { CanSell: true };
         _payLabel.Text = cart.TotalCents < 0 ? T("Auszahlen", "Pay out") : T("Kassieren", "Take payment");
@@ -729,7 +732,7 @@ internal sealed class TillPage : UserControl
             Children =
             {
                 new TextBlock { Text = line.Product.Name, FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis },
-                new TextBlock { Text = line.Quantity == 1 ? Formats.Amount(line.TotalCents) : $"{Formats.Amount(line.TotalCents)}  ({ProductParts.Price(line.Product)})", TextTrimming = TextTrimming.CharacterEllipsis }.Themed("MatText.Muted"),
+                new TextBlock { Text = line.Quantity == 1 ? Formats.Amount(line.TotalCents, ListCurrency) : $"{Formats.Amount(line.TotalCents, ListCurrency)}  ({ProductParts.Price(line.Product, ListCurrency)})", TextTrimming = TextTrimming.CharacterEllipsis }.Themed("MatText.Muted"),
             },
         };
         return new Border { Padding = new Thickness(10, 8), Child = new DockPanel { Children = { Ui.Docked(steps, Dock.Right), text } } }
@@ -742,7 +745,7 @@ internal sealed class TillPage : UserControl
         if (_lastSale is { } sale && SettingsService.Get().ShowLastChange)
         {
             var isPayout = sale.TotalCents < 0;
-            var amount = new TextBlock { Text = Formats.Amount(isPayout ? -sale.TotalCents : sale.ChangeCents ?? 0), FontSize = MatTokens.Type.Fs3xl, FontWeight = FontWeight.Bold, HorizontalAlignment = HorizontalAlignment.Center };
+            var amount = new TextBlock { Text = Formats.Amount(isPayout ? -sale.TotalCents : sale.ChangeCents ?? 0, ListCurrency), FontSize = MatTokens.Type.Fs3xl, FontWeight = FontWeight.Bold, HorizontalAlignment = HorizontalAlignment.Center };
             amount.Use(TextBlock.ForegroundProperty, "Mat.SuccessText");
             return new StackPanel
             {
@@ -755,7 +758,7 @@ internal sealed class TillPage : UserControl
                     new TextBlock
                     {
                         Text = sale.TenderedCents is { } tendered
-                            ? F("{0} verkauft, {1} gegeben", "{0} sold, {1} given", Formats.Amount(sale.TotalCents), Formats.Amount(tendered))
+                            ? F("{0} verkauft, {1} gegeben", "{0} sold, {1} given", Formats.Amount(sale.TotalCents, ListCurrency), Formats.Amount(tendered, ListCurrency))
                             : F("Beleg {0}", "Receipt {0}", SaleService.NumberOf(sale.Id)),
                         HorizontalAlignment = HorizontalAlignment.Center,
                         TextAlignment = TextAlignment.Center,
@@ -786,9 +789,9 @@ internal sealed class TillPage : UserControl
         AutomationProperties.SetName(ShiftButton, name);
         _shiftText.Text = shift is null
             ? T("Keine Schicht offen", "No shift open")
-            : F("Schicht seit {0} · {1}", "Shift since {0} · {1}", Formats.Time(shift.Shift.OpenedAt, _list!.Connection.Zone), Formats.Amount(shift.Row.ExpectedCents));
+            : F("Schicht seit {0} · {1}", "Shift since {0} · {1}", Formats.Time(shift.Shift.OpenedAt, _list!.Connection.Zone), Formats.Amount(shift.Row.ExpectedCents, ListCurrency));
         ToolTip.SetTip(_shiftText, shift is null ? T("Mit einer Schicht zählt TapSale mit, was in der Kasse sein sollte.", "With a shift TapSale keeps track of what the drawer should hold.")
-            : F("In der Kasse sollten {0} sein.", "The drawer should hold {0}.", Formats.Amount(shift.Row.ExpectedCents)));
+            : F("In der Kasse sollten {0} sein.", "The drawer should hold {0}.", Formats.Amount(shift.Row.ExpectedCents, ListCurrency)));
         _shiftText.Use(TextBlock.ForegroundProperty, shift is null ? "Mat.TextMuted" : "Mat.Text");
         _shiftIcon.Use(MatIcon.ForegroundProperty, shift is null ? "Mat.TextFaint" : "Mat.SuccessText");
     }

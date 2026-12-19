@@ -50,6 +50,7 @@ internal sealed class OutboxSender(Guid connectionId, AppApiClient client)
             Kind = OutboxKind.Sale,
             ListId = sale.ListId,
             ListName = store.FindList(new ListKey(call.ConnectionId, sale.ListId))?.Name ?? "",
+            Currency = store.FindList(new ListKey(call.ConnectionId, sale.ListId))?.Currency ?? Currencies.Default,
             Error = error,
             Message = message,
             RefusedAt = AppClock.UtcNow,

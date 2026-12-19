@@ -47,7 +47,7 @@ internal sealed class SalesPage : UserControl
             .AddColumn(T("Verkauft", "Sold"), "3*", entry => DataTable<SaleEntry>.TextCell(LinesOf(entry.Sale)))
             .AddColumn(T("Verkäufer", "Seller"), "1.3*", entry => DataTable<SaleEntry>.TextCell(entry.Sale.Seller.Name, "Mat.TextMuted"))
             .AddColumn(T("Zustand", "State"), "130", StateOf)
-            .AddColumn(T("Betrag", "Amount"), "110", entry => DataTable<SaleEntry>.TextCell(Formats.Amount(entry.Sale.TotalCents), entry.Sale.TotalCents < 0 ? "Mat.DangerText" : null, isStrong: true), alignRight: true);
+            .AddColumn(T("Betrag", "Amount"), "110", entry => DataTable<SaleEntry>.TextCell(Formats.Amount(entry.Sale.TotalCents, Currencies.Of(_entry?.List.Currency)), entry.Sale.TotalCents < 0 ? "Mat.DangerText" : null, isStrong: true), alignRight: true);
         _list.Table.EmptyText = T("Keine Verkäufe in dieser Auswahl.", "No sales in this selection.");
         _list.Table.ItemActivated += (_, entry) => Open(entry);
         _list.Table.SelectionChanged += (_, _) => UpdateActions();
@@ -121,7 +121,7 @@ internal sealed class SalesPage : UserControl
     {
         if (!await ConfirmDialog.AskAsync(Ui.WindowOf(owner), F("Beleg {0} stornieren?", "Cancel receipt {0}?", SaleService.NumberOf(sale.Id)),
                 F("{0} für {1}. Das Storno ist ein eigener Verkauf mit umgekehrten Beträgen; der Verkauf selbst bleibt stehen. Gib das Geld aus der Kasse zurück.",
-                    "{0} for {1}. The cancellation is a sale of its own with the opposite amounts; the sale itself stays. Give the cash back from the drawer.", LinesOf(sale), Formats.Amount(sale.TotalCents)),
+                    "{0} for {1}. The cancellation is a sale of its own with the opposite amounts; the sale itself stays. Give the cash back from the drawer.", LinesOf(sale), Formats.Amount(sale.TotalCents, list.Currency)),
                 T("Stornieren", "Cancel sale"), isDestructive: true))
         {
             return false;
@@ -164,7 +164,7 @@ internal sealed class SalesPage : UserControl
         _list.Refresh();
         var revenue = _list.Matching.Sum(entry => entry.Sale.TotalCents);
         var sales = _list.Matching.Count(entry => !entry.IsCancellation);
-        _sum.Text = $"{(sales == 1 ? T("1 Verkauf", "1 sale") : F("{0} Verkäufe", "{0} sales", Formats.Count(sales)))} · {Formats.Amount(revenue)}";
+        _sum.Text = $"{(sales == 1 ? T("1 Verkauf", "1 sale") : F("{0} Verkäufe", "{0} sales", Formats.Count(sales)))} · {Formats.Amount(revenue, Currencies.Of(_entry?.List.Currency))}";
         UpdateActions();
     }
 
@@ -336,8 +336,8 @@ internal sealed class SalePage : UserControl
         var rows = new StackPanel();
         foreach (var line in sale.Lines)
         {
-            var amount = Ui.Text(Formats.Amount(line.TotalCents), null, null, Avalonia.Media.FontWeight.SemiBold);
-            var price = Ui.Text(Formats.Amount(line.PriceCents), "MatText.Muted");
+            var amount = Ui.Text(Formats.Amount(line.TotalCents, list.Currency), null, null, Avalonia.Media.FontWeight.SemiBold);
+            var price = Ui.Text(Formats.Amount(line.PriceCents, list.Currency), "MatText.Muted");
             price.Margin = new Thickness(0, 0, 26, 0);
             rows.Children.Add(new DockPanel { Margin = new Thickness(0, 7), Children = { Ui.Docked(amount, Dock.Right), Ui.Docked(price, Dock.Right), Ui.Text($"{line.Quantity} × {line.Name}") } });
             rows.Children.Add(Ui.Line(default));
@@ -345,7 +345,7 @@ internal sealed class SalePage : UserControl
 
         void Sum(string label, long cents, bool isStrong)
         {
-            var amount = Ui.Text(Formats.Amount(cents), null, isStrong ? MatTokens.Type.FsXl : null, isStrong ? Avalonia.Media.FontWeight.Bold : null);
+            var amount = Ui.Text(Formats.Amount(cents, list.Currency), null, isStrong ? MatTokens.Type.FsXl : null, isStrong ? Avalonia.Media.FontWeight.Bold : null);
             rows.Children.Add(new DockPanel { Margin = new Thickness(0, isStrong ? 12 : 4, 0, 0), Children = { Ui.Docked(amount, Dock.Right), Ui.Text(label, isStrong ? null : "MatText.Muted", isStrong ? MatTokens.Type.FsLg : null, isStrong ? Avalonia.Media.FontWeight.SemiBold : null) } });
         }
 

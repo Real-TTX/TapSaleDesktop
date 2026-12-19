@@ -97,7 +97,7 @@ public sealed class Cart
             {
                 if (present.PriceCents != line.Product.PriceCents || present.Kind != line.Product.Kind)
                 {
-                    notes.Insert(0, F("„{0}“ kostet jetzt {1}.", "“{0}” now costs {1}.", present.Name, Money.Format(present.PriceCents, CoreLanguage.Code)));
+                    notes.Insert(0, F("„{0}“ kostet jetzt {1}.", "“{0}” now costs {1}.", present.Name, Money.Format(present.PriceCents, Currencies.Of(list.Currency), CoreLanguage.Code)));
                 }
 
                 _lines[index] = line with { Product = present };
@@ -114,11 +114,11 @@ public sealed class Cart
     }
 
     /// <summary>The order as it stands now, ready to be paid: the sale gets its id here, so confirming it twice books it once.</summary>
-    public SaleDraft Checkout(ListKey key) => new(key, Guid.NewGuid(), [.. _lines], TotalCents);
+    public SaleDraft Checkout(ListEntry list) => new(list.Key, list.Currency, Guid.NewGuid(), [.. _lines], TotalCents);
 }
 
 /// <summary>An order that is being paid. <see cref="SaleId"/> is made when the payment opens: the same draft can only become one sale.</summary>
-public sealed record SaleDraft(ListKey List, Guid SaleId, IReadOnlyList<CartLine> Lines, long TotalCents)
+public sealed record SaleDraft(ListKey List, Currency Currency, Guid SaleId, IReadOnlyList<CartLine> Lines, long TotalCents)
 {
     /// <summary>More deposit comes back than is bought: the till pays out, no cash is taken.</summary>
     public bool IsPayout => TotalCents <= 0;

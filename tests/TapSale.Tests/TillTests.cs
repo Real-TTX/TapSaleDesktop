@@ -22,7 +22,7 @@ public sealed class TillTests : IDisposable
         cart.Add(fest.Deposit);
         Assert.Equal(900, cart.TotalCents);
 
-        var sale = SaleService.Complete(cart.Checkout(fest.Key), 1000);
+        var sale = SaleService.Complete(cart.Checkout(ListService.Get(fest.Key)), 1000);
         TestData.Restart();
 
         var kept = SaleService.Find(fest.Key, sale.Id)!;
@@ -39,7 +39,7 @@ public sealed class TillTests : IDisposable
         var fest = TestData.NewEvent(_here);
         var cart = new Cart();
         cart.Add(fest.Beer);
-        var draft = cart.Checkout(fest.Key);
+        var draft = cart.Checkout(ListService.Get(fest.Key));
 
         var ids = new Sale[8];
         Parallel.For(0, ids.Length, index => ids[index] = SaleService.Complete(draft, 500));
@@ -54,7 +54,7 @@ public sealed class TillTests : IDisposable
         var fest = TestData.NewEvent(_here);
         var cart = new Cart();
         cart.Add(fest.Beer);
-        var draft = cart.Checkout(fest.Key);
+        var draft = cart.Checkout(ListService.Get(fest.Key));
 
         TapSaleStore.BeforeCommitForTests = () => throw new IOException("The power went out.");
         Assert.Throws<IOException>(() => SaleService.Complete(draft, 350));
@@ -72,12 +72,12 @@ public sealed class TillTests : IDisposable
         var fest = TestData.NewEvent(_here);
         var cart = new Cart();
         cart.Add(fest.Sausage);
-        var error = Assert.Throws<BusinessException>(() => SaleService.Complete(cart.Checkout(fest.Key), 399));
+        var error = Assert.Throws<BusinessException>(() => SaleService.Complete(cart.Checkout(ListService.Get(fest.Key)), 399));
         Assert.Equal(nameof(Sale.TenderedCents), error.Field);
 
         cart.Clear();
         cart.SetQuantity(fest.DepositReturn, 3);
-        var draft = cart.Checkout(fest.Key);
+        var draft = cart.Checkout(ListService.Get(fest.Key));
         Assert.True(draft.IsPayout);
         var payout = SaleService.Complete(draft, null);
         Assert.Equal((-600, null, null), (payout.TotalCents, payout.TenderedCents, payout.ChangeCents));
@@ -104,7 +104,7 @@ public sealed class TillTests : IDisposable
         Assert.Empty(cart.Follow(ListService.Get(fest.Key).List));
 
         // the order can be paid: nothing in it is unknown to the list (REVIEW.md 9)
-        Assert.Equal(580, SaleService.Complete(cart.Checkout(fest.Key), 600).TotalCents);
+        Assert.Equal(580, SaleService.Complete(cart.Checkout(ListService.Get(fest.Key)), 600).TotalCents);
     }
 
     [Fact]
@@ -113,7 +113,7 @@ public sealed class TillTests : IDisposable
         var fest = TestData.NewEvent(_here);
         var cart = new Cart();
         cart.Add(fest.Beer);
-        var draft = cart.Checkout(fest.Key);
+        var draft = cart.Checkout(ListService.Get(fest.Key));
         ListService.SaveProduct(fest.Key, fest.Beer.Id, new ProductInput("Bier", "5", ProductKind.Product, null, "#C98A1B", "beer"));
 
         Assert.Equal(350, SaleService.Complete(draft, 350).Lines.Single().PriceCents);

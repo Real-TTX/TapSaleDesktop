@@ -362,7 +362,7 @@ public sealed class PageTests : IDisposable
         await TestData.SettleAsync();
         var expected = ReportService.Build(sample.Fair);
         Assert.Equal(expected.RevenueCents, window.ReportPage.Report.RevenueCents);
-        Assert.Equal(Money.Format(expected.RevenueCents, "de"), window.ReportPage.RevenueText);
+        Assert.Equal(Money.Format(expected.RevenueCents, Currencies.Of("EUR"), "de"), window.ReportPage.RevenueText);
         var own = window.ReportPage.Period;
         own.Choice.SelectedIndex = 5;
         own.FromBox.SelectedDate = DateTime.Today.AddDays(1);

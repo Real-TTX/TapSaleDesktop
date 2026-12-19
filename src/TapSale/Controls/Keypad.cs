@@ -46,13 +46,22 @@ internal sealed class Keypad : StackPanel
         }
 
         var mark = MatLanguage.IsGerman ? "," : ".";
-        AddKey(mark, () => Entry.Type(mark));
+        if (entry.Currency.Digits == 0)
+        {
+            AddKey("00", () => Entry.Type("00")); // nothing to put behind a comma
+        }
+        else
+        {
+            AddKey(mark, () => Entry.Type(mark));
+        }
+
         AddKey("0", () => Entry.Type("0"));
         var back = AddKey("", () => Entry.Backspace());
         back.Content = new MatIcon { Icon = "back", Size = 22, HorizontalAlignment = HorizontalAlignment.Center };
         AutomationProperties.SetName(back, T("Letzte Ziffer löschen", "Delete the last digit"));
         Children.Add(_keys);
 
+        Placeholder = Formats.Amount(0, entry.Currency);
         Entry.Changed += (_, _) => Refresh();
         Refresh();
     }
@@ -68,7 +77,7 @@ internal sealed class Keypad : StackPanel
             field = value;
             Refresh();
         }
-    } = Formats.Amount(0);
+    } = "";
 
     /// <summary>The amount as it stands there (tests).</summary>
     public string Shown => _amount.Text ?? "";
@@ -122,7 +131,7 @@ internal sealed class Keypad : StackPanel
 
     private void Refresh()
     {
-        _amount.Text = Entry.IsEmpty ? Placeholder : MatLanguage.IsGerman ? $"{Entry.Text} €" : $"€{Entry.Text}";
+        _amount.Text = Entry.IsEmpty ? Placeholder : Formats.Typed(Entry.Text, Entry.Currency);
         _amount.Use(TextBlock.ForegroundProperty, Entry.IsEmpty ? "Mat.TextFaint" : "Mat.Text");
     }
 }

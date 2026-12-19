@@ -26,10 +26,10 @@ public static class ShiftService
     /// <summary>Opens a shift with the cash that is in the drawer (as typed).</summary>
     public static ShiftState Open(ListKey key, string openingCash)
     {
-        var opening = ReadCash(openingCash, nameof(Shift.OpeningCents));
         var state = Change(store =>
         {
             var entry = ListService.Find(store, key) ?? throw UnknownList();
+            var opening = ReadCash(openingCash, entry.Currency, nameof(Shift.OpeningCents));
             AccessPolicy.EnsureMay(entry, AccessPolicy.ListAction.Sell);
             if (store.OpenShift(key, entry.Connection.PersonId) is not null)
             {
@@ -55,7 +55,6 @@ public static class ShiftService
     /// <summary>Closes the person's shift with the cash that was counted (as typed) and, if they like, a name.</summary>
     public static ShiftState Close(Guid connectionId, Guid shiftId, string countedCash, string? name = null)
     {
-        var counted = ReadCash(countedCash, nameof(Shift.CountedCents));
         var clean = Limits.CleanName(name);
         if (clean.Length > Limits.ShiftName)
         {
@@ -76,6 +75,8 @@ public static class ShiftService
                 throw new BusinessException(T("Diese Schicht ist schon geschlossen.", "This shift is closed already."));
             }
 
+            var currency = Currencies.Of(store.FindList(new ListKey(connectionId, shift.ListId))?.Currency);
+            var counted = ReadCash(countedCash, currency, nameof(Shift.CountedCents));
             var now = Moments.Clean(AppClock.UtcNow);
             var closed = shift with { CountedCents = counted, Name = clean.Length == 0 ? null : clean, ClosedAt = now > shift.OpenedAt ? now : shift.OpenedAt };
             store.SaveShift(connectionId, closed);
@@ -89,10 +90,10 @@ public static class ShiftService
     internal static ShiftState StateOf(StoreSession store, Guid connectionId, Shift shift) => new(shift, ShiftRow.Of(shift, store.SalesOfShift(connectionId, shift.Id)));
 
     /// <summary>An amount of cash as typed: not negative.</summary>
-    private static long ReadCash(string text, string field) => Money.TryParse(text, Limits.MaxCashCents, out var cents)
+    private static long ReadCash(string text, Currency currency, string field) => Money.TryParse(text, currency, Limits.MaxCashCents, out var cents)
         ? cents
         : throw new BusinessException(string.IsNullOrWhiteSpace(text) ? T("Bitte einen Betrag angeben (0, wenn die Kasse leer ist).", "Please enter an amount (0 when the drawer is empty).")
-            : F("Das ist kein Betrag. So geht es: {0}", "That is not an amount. Like this: {0}", Money.Plain(15000, CoreLanguage.Code)), field);
+            : F("Das ist kein Betrag. So geht es: {0}", "That is not an amount. Like this: {0}", Money.Plain(150 * currency.Unit, currency, CoreLanguage.Code)), field);
 
     private static T Change<T>(Func<StoreSession, T> change)
     {

@@ -5,9 +5,9 @@ namespace TapSale.Tests;
 /// <summary>The keys of the till's keypad.</summary>
 public sealed class CashEntryTests
 {
-    private static CashEntry Typed(string keys)
+    private static CashEntry Typed(string keys, string currency = "EUR")
     {
-        var entry = new CashEntry();
+        var entry = new CashEntry(Currencies.Of(currency));
         entry.Type(keys);
         return entry;
     }
@@ -29,10 +29,24 @@ public sealed class CashEntryTests
         Assert.Equal((text, (long?)cents), (entry.Text, entry.Cents));
     }
 
+    [Theory]
+    [InlineData("JPY", "1400", "1400", 1400)]
+    [InlineData("JPY", "14,5", "145", 145)] // a yen has no parts: the comma does not count
+    [InlineData("IDR", "25000000", "25000000", 25000000)]
+    [InlineData("IDR", "1234567890", "123456789", 123456789)]
+    [InlineData("KWD", "1,2345", "1,234", 1234)]
+    [InlineData("KWD", "5", "5", 5000)]
+    [InlineData("CHF", "4,50", "4,50", 450)]
+    public void The_keys_keep_the_decimals_of_the_currency(string currency, string keys, string text, long cents)
+    {
+        var entry = Typed(keys, currency);
+        Assert.Equal((text, (long?)cents), (entry.Text, entry.Cents));
+    }
+
     [Fact]
     public void A_note_is_replaced_by_the_next_digit_and_taken_back_by_one_key()
     {
-        var entry = new CashEntry();
+        var entry = new CashEntry(Currencies.Of("EUR"));
         Assert.Null(entry.Cents);
         entry.Set(2000);
         Assert.Equal("20,00", entry.Text);

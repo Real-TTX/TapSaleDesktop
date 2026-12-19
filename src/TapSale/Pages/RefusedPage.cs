@@ -35,7 +35,7 @@ internal sealed class RefusedPage : UserControl
             .AddColumn(T("Was", "What"), "2*", entry => DataTable<RefusedEntry>.TextCell(What(entry)))
             .AddColumn(T("Verkaufsliste", "Sale list"), "1.2*", entry => DataTable<RefusedEntry>.TextCell(entry.ListName.Length > 0 ? entry.ListName : "–", "Mat.TextMuted"))
             .AddColumn(T("Grund", "Reason"), "2.6*", entry => DataTable<RefusedEntry>.TextCell(entry.Message))
-            .AddColumn(T("Betrag", "Amount"), "100", entry => DataTable<RefusedEntry>.TextCell(entry.Sale is { } sale ? Formats.Amount(sale.TotalCents) : "", isStrong: true), alignRight: true);
+            .AddColumn(T("Betrag", "Amount"), "100", entry => DataTable<RefusedEntry>.TextCell(entry.Sale is { } sale ? Formats.Amount(sale.TotalCents, Currencies.Of(entry.Currency)) : "", isStrong: true), alignRight: true);
         _list.Table.EmptyText = T("Alles ist übertragen.", "Everything is transferred.");
         _list.Table.SelectionChanged += (_, _) => UpdateActions();
         _list.Toolbar.Changed += (_, _) => UpdateActions();
@@ -107,7 +107,7 @@ internal sealed class RefusedPage : UserControl
         }
 
         if (entry.Sale is { } sale && !await ConfirmDialog.AskAsync(Ui.WindowOf(this), T("Verkauf endgültig entfernen?", "Remove the sale for good?"),
-                F("{0} für {1}: Dieser Verkauf ist bei keinem Server. Nach dem Entfernen gibt es ihn nicht mehr.", "{0} for {1}: no server has this sale. Once removed it is gone.", What(entry), Formats.Amount(sale.TotalCents)),
+                F("{0} für {1}: Dieser Verkauf ist bei keinem Server. Nach dem Entfernen gibt es ihn nicht mehr.", "{0} for {1}: no server has this sale. Once removed it is gone.", What(entry), Formats.Amount(sale.TotalCents, Currencies.Of(entry.Currency))),
                 T("Entfernen", "Remove"), isDestructive: true))
         {
             return;

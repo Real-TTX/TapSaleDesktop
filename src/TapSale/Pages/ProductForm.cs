@@ -46,6 +46,7 @@ internal sealed class ProductForm : UserControl
     private byte[]? _newPicture;
     private bool _pictureRemoved;
     private bool _isLoading;
+    private Currency _currency = Currencies.Of(null);
 
     public ProductForm()
     {
@@ -159,6 +160,7 @@ internal sealed class ProductForm : UserControl
         _fields.Clear();
         _frame.Message.Hide();
         var list = ListService.Get(key);
+        _currency = list.Currency;
         var product = id is { } known ? list.List.Products.FirstOrDefault(existing => existing.Id == known) : null;
         _categories = [.. ListService.CategoriesOf(list.List, withArchived: true)];
         _category.ItemsSource = new[] { T("Ohne Kategorie", "No category") }.Concat(_categories.Select(existing => existing.Name)).ToList();
@@ -166,7 +168,7 @@ internal sealed class ProductForm : UserControl
         _frame.TitleText.Text = product?.Name ?? T("Neues Produkt", "New product");
         _frame.Subtitle = F("An „{0}“", "At “{0}”", list.Name);
         _name.Text = product?.Name ?? "";
-        _price.Text = product is null ? "" : Money.Plain(product.PriceCents, MatLanguage.Code);
+        _price.Text = product is null ? "" : Money.Plain(product.PriceCents, _currency, MatLanguage.Code);
         _kind.SelectedKey = ((int)(product?.Kind ?? ProductKind.Product)).ToString(System.Globalization.CultureInfo.InvariantCulture);
         var look = _categories.FirstOrDefault(existing => existing.Id == category);
         _color.Selected = product?.Color ?? look?.Color ?? Limits.DefaultColor;
@@ -192,7 +194,7 @@ internal sealed class ProductForm : UserControl
         var existing = Existing();
         var picture = _newPicture is { } bytes ? ProductParts.Decode(bytes) : existing is not null && !_pictureRemoved ? ProductParts.PictureOf(_key, existing) : null;
         _removePicture.IsVisible = picture is not null;
-        var isPrice = Money.TryParse(_price.Text, Limits.MaxPriceCents, out var price);
+        var isPrice = Money.TryParse(_price.Text, _currency, Limits.MaxPriceCents, out var price);
         var name = new TextBlock { Text = string.IsNullOrWhiteSpace(_name.Text) ? T("Name", "Name") : _name.Text.Trim(), FontSize = 15, FontWeight = Avalonia.Media.FontWeight.SemiBold, TextWrapping = Avalonia.Media.TextWrapping.Wrap, MaxLines = 2 };
         var mark = ProductParts.Mark(_color.Selected, _icon.Selected, 56, picture);
         mark.Margin = new Thickness(0, 0, 12, 0);
@@ -208,7 +210,7 @@ internal sealed class ProductForm : UserControl
                 Children =
                 {
                     Ui.Docked(mark, Dock.Left),
-                    new StackPanel { Spacing = 3, VerticalAlignment = VerticalAlignment.Center, Children = { name, new TextBlock { Text = isPrice ? Formats.Amount(Kind == ProductKind.DepositReturn ? -price : price) : "–" }.Themed("MatText.Muted") } },
+                    new StackPanel { Spacing = 3, VerticalAlignment = VerticalAlignment.Center, Children = { name, new TextBlock { Text = isPrice ? Formats.Amount(Kind == ProductKind.DepositReturn ? -price : price, _currency) : "–" }.Themed("MatText.Muted") } },
                 },
             },
         }.Use(Border.BackgroundProperty, "Mat.Surface");

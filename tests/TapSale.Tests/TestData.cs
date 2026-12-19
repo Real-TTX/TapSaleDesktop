@@ -85,7 +85,7 @@ internal sealed class TestData : IDisposable
             Assert.True(cart.SetQuantity(product, quantity));
         }
 
-        var draft = cart.Checkout(key);
+        var draft = cart.Checkout(ListService.Get(key));
         return SaleService.Complete(draft, draft.IsPayout ? null : draft.TotalCents);
     }
 

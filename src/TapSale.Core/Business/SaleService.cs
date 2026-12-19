@@ -163,17 +163,18 @@ public static class SaleService
     public static byte[] ExportCsv(ListKey key, SaleFilter filter)
     {
         var entry = ListService.Get(key);
-        return Csv(History(key, filter).Select(row => row.Sale), entry.Connection, _ => entry.Name);
+        return Csv(History(key, filter).Select(row => row.Sale), entry.Connection, _ => entry.Name, _ => entry.List.Currency);
     }
 
-    internal static byte[] Csv(IEnumerable<Sale> sales, Connection connection, Func<Guid, string?> listName) => SaleCsv.Bytes(TapSaleStore.Read(store =>
-        SaleCsv.Write(sales, listName, shift => store.FindShift(connection.Id, shift)?.Name, connection.Zone, CoreLanguage.Code)));
+    internal static byte[] Csv(IEnumerable<Sale> sales, Connection connection, Func<Guid, string?> listName, Func<Guid, string?> listCurrency) => SaleCsv.Bytes(TapSaleStore.Read(store =>
+        SaleCsv.Write(sales, listName, listCurrency, shift => store.FindShift(connection.Id, shift)?.Name, connection.Zone, CoreLanguage.Code)));
 
     /// <summary>The receipt of a sale as text, to copy into a message.</summary>
     public static string Receipt(ListKey key, Sale sale)
     {
         var entry = ListService.Get(key);
         var local = Days.Local(sale.SoldAt, entry.Connection.Zone);
+        string Amount(long cents) => Money.Format(cents, entry.Currency, CoreLanguage.Code);
         var text = new StringBuilder();
         text.AppendLine(entry.Name);
         text.AppendLine(sale.Kind == SaleKind.Cancellation ? F("Storno {0}", "Cancellation {0}", NumberOf(sale.Id)) : F("Beleg {0}", "Receipt {0}", NumberOf(sale.Id)));
@@ -194,8 +195,6 @@ public static class SaleService
 
         return text.ToString().TrimEnd() + Environment.NewLine;
     }
-
-    private static string Amount(long cents) => Money.Format(cents, CoreLanguage.Code);
 
     private static BusinessException UnknownList() => new(T("Diese Verkaufsliste gibt es nicht mehr.", "This sale list no longer exists."));
 }

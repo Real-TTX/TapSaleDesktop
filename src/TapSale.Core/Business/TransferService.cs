@@ -33,6 +33,12 @@ public static class TransferService
         try
         {
             using var client = AppApiClient.Create(target.Kind, target.ServerUrl, token);
+            if (source.List.Currency != Currencies.Default && !target.CanCurrency && !(await client.MeAsync(ct)).Features.Contains("currency"))
+            {
+                // it would take the list and make it one in euros
+                throw ListService.NoCurrencies(target);
+            }
+
             await client.PutListAsync(key.ListId, ListService.InputOf(source.List), ct);
         }
         catch (ApiException exception)

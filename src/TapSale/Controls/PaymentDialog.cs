@@ -12,14 +12,12 @@ using TapSale.Core.Models;
 namespace TapSale.Controls;
 
 /// <summary>
-/// "Bezahlen": the order at the left, at the right what is to pay, the cash given (keypad, 5/10/20/50, "Passend") and the change. Enter books it: with nothing
+/// "Bezahlen": the order at the left, at the right what is to pay, the cash given (keypad, the notes of the currency, "Passend") and the change. Enter books it: with nothing
 /// typed as "Passend", so two keys end a sale. When more deposit comes back than is bought it says what to pay out instead. The button is locked while the sale
 /// is written, and the sale had its id before: a double tap books it once (REVIEW.md 2).
 /// </summary>
 internal sealed class PaymentDialog : OverlayDialog
 {
-    private static readonly int[] Notes = [5, 10, 20, 50];
-
     private readonly SaleDraft _draft;
     private readonly TextBlock _changeLabel = new() { VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock _change = new() { FontSize = MatTokens.Type.Fs2xl, FontWeight = FontWeight.SemiBold, HorizontalAlignment = HorizontalAlignment.Right };
@@ -31,8 +29,9 @@ internal sealed class PaymentDialog : OverlayDialog
         : base(draft.IsPayout ? T("Auszahlen", "Pay out") : T("Bezahlen", "Payment"))
     {
         _draft = draft;
+        Cash = new CashEntry(draft.Currency);
         Width = 820;
-        Keypad = new Keypad(T("Gegeben", "Cash given"), Cash) { Placeholder = Formats.Amount(Math.Max(0, draft.TotalCents)) };
+        Keypad = new Keypad(T("Gegeben", "Cash given"), Cash) { Placeholder = Formats.Amount(Math.Max(0, draft.TotalCents), draft.Currency) };
         _changeBox = new Border { Padding = new Thickness(16, 10), Child = new DockPanel { Children = { Ui.Docked(_changeLabel, Dock.Left), _change } } }
             .Use(Border.CornerRadiusProperty, "Mat.RadiusLg");
         Confirm = new Button { Content = _confirmLabel, Height = 56, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center, FontSize = MatTokens.Type.FsLg, Focusable = false }
@@ -79,7 +78,7 @@ internal sealed class PaymentDialog : OverlayDialog
     /// <summary>The sale is on the disk.</summary>
     public event EventHandler<Sale>? Booked;
 
-    public CashEntry Cash { get; } = new();
+    public CashEntry Cash { get; }
 
     public Keypad Keypad { get; }
 
@@ -147,7 +146,7 @@ internal sealed class PaymentDialog : OverlayDialog
         var change = (given ?? _draft.TotalCents) - _draft.TotalCents;
         var isEnough = change >= 0;
         _changeLabel.Text = isEnough ? T("Rückgeld", "Change") : T("Es fehlen", "Still missing");
-        _change.Text = Formats.Amount(Math.Abs(change));
+        _change.Text = Formats.Amount(Math.Abs(change), _draft.Currency);
         var tone = !isEnough ? Tone.Danger : change > 0 ? Tone.Success : Tone.Muted;
         _changeBox.Use(Border.BackgroundProperty, Tones.Background(tone));
         _change.Use(TextBlock.ForegroundProperty, tone == Tone.Muted ? "Mat.Text" : Tones.Text(tone));
@@ -160,7 +159,7 @@ internal sealed class PaymentDialog : OverlayDialog
 
     private Control TotalRow()
     {
-        var amount = Ui.Text(Formats.Amount(Math.Abs(_draft.TotalCents)), null, MatTokens.Type.Fs3xl, FontWeight.Bold);
+        var amount = Ui.Text(Formats.Amount(Math.Abs(_draft.TotalCents), _draft.Currency), null, MatTokens.Type.Fs3xl, FontWeight.Bold);
         amount.HorizontalAlignment = HorizontalAlignment.Right;
         return new DockPanel
         {
@@ -170,27 +169,31 @@ internal sealed class PaymentDialog : OverlayDialog
 
     private Control QuickCash()
     {
-        var grid = new TileGrid { FixedColumns = Notes.Length + 1, Spacing = 8 };
-        void Add(string text, Action press, double size)
+        var currency = _draft.Currency;
+        var grid = new TileGrid { FixedColumns = currency.Notes.Count + 1, Spacing = 8 };
+        void Add(string text, Action press, double size, string? shown = null)
         {
             var button = new Button
             {
-                Content = new TextBlock { Text = text, FontWeight = FontWeight.SemiBold, FontSize = size, HorizontalAlignment = HorizontalAlignment.Center },
+                Content = new TextBlock { Text = shown ?? text, FontWeight = FontWeight.SemiBold, FontSize = size, HorizontalAlignment = HorizontalAlignment.Center },
                 Height = 46,
                 Padding = new Thickness(4, 0),
                 HorizontalAlignment = HorizontalAlignment.Stretch,
                 HorizontalContentAlignment = HorizontalAlignment.Center,
                 Focusable = false,
             };
+            AutomationProperties.SetName(button, text);
             button.Click += (_, _) => press();
             Quick[text] = button;
             grid.Children.Add(button);
         }
 
         Add(T("Passend", "Exact"), () => Cash.Set(_draft.TotalCents), MatTokens.Type.FsMd);
-        foreach (var note in Notes)
+        // five stand in a row: "100.000 ₫" does not fit there, the sign is above in the total
+        var isShort = currency.Notes.Any(note => Money.FormatWhole(note, currency, MatLanguage.Code).Length > 7);
+        foreach (var note in currency.Notes)
         {
-            Add(MatLanguage.IsGerman ? $"{note} €" : $"€{note}", () => Cash.Set(note * 100), MatTokens.Type.FsLg);
+            Add(Money.FormatWhole(note, currency, MatLanguage.Code), () => Cash.Set(note * currency.Unit), isShort ? MatTokens.Type.FsMd : MatTokens.Type.FsLg, isShort ? Formats.Count(note) : null);
         }
 
         return grid;
@@ -206,7 +209,7 @@ internal sealed class PaymentDialog : OverlayDialog
                 lines.Children.Add(Ui.Line(new Thickness(0, 8)));
             }
 
-            var total = Ui.Text(Formats.Amount(line.TotalCents), null, null, FontWeight.SemiBold);
+            var total = Ui.Text(Formats.Amount(line.TotalCents, _draft.Currency), null, null, FontWeight.SemiBold);
             total.Margin = new Thickness(12, 0, 0, 0);
             lines.Children.Add(new DockPanel
             {

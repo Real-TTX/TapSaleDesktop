@@ -178,7 +178,7 @@ public sealed class ConnectionTests : IDisposable
         Assert.Equal(5, host.VersionsOf(moved.List.Id).Count);
         Assert.False(ListService.Get(moved.Key).List.Products.Single(product => product.Name == "Wurst").IsActive);
         Assert.Equal(ListTests.Png, ListService.ImageOf(moved.Key, ListService.Get(moved.Key).List.Products.Single(product => product.Name == "Bier")));
-        Assert.Equal("50", Money.Plain(ShiftService.Current(moved.Key)!.Shift.OpeningCents, "de").Split(',')[0]);
+        Assert.Equal(5000, ShiftService.Current(moved.Key)!.Shift.OpeningCents);
         await Assert.ThrowsAsync<BusinessException>(() => TransferService.MoveAsync(moved.Key, here.Id));
     }
 }

@@ -29,6 +29,7 @@ internal sealed class ShiftDialog : OverlayDialog
     {
         _list = list;
         _shift = shift;
+        Cash = new CashEntry(list.Currency);
         Width = shift is null ? 460 : 800;
         Keypad = new Keypad(shift is null ? T("Wechselgeld in der Kasse", "Cash in the drawer") : T("Gezähltes Geld in der Kasse", "Cash counted in the drawer"), Cash);
         _differenceBox = new Border
@@ -80,7 +81,7 @@ internal sealed class ShiftDialog : OverlayDialog
     /// <summary>The shift was opened or closed.</summary>
     public event EventHandler<ShiftState>? Saved;
 
-    public CashEntry Cash { get; } = new();
+    public CashEntry Cash { get; }
 
     public Keypad Keypad { get; }
 
@@ -118,7 +119,7 @@ internal sealed class ShiftDialog : OverlayDialog
         Confirm.IsEnabled = false;
         try
         {
-            var amount = Cash.Cents is { } cents ? Money.Plain(cents, MatLanguage.Code) : _shift is null ? "0" : "";
+            var amount = Cash.Cents is { } cents ? Money.Plain(cents, _list.Currency, MatLanguage.Code) : _shift is null ? "0" : "";
             Saved?.Invoke(this, _shift is null ? ShiftService.Open(_list.Key, amount) : ShiftService.Close(_list.Connection.Id, _shift.Shift.Id, amount, NameBox.Text));
         }
         catch (BusinessException exception)
@@ -139,7 +140,7 @@ internal sealed class ShiftDialog : OverlayDialog
         }
 
         var difference = ShiftRules.Difference(Cash.Cents, _shift.Row.ExpectedCents);
-        _difference.Text = difference is { } cents ? Formats.Signed(cents) : "–";
+        _difference.Text = difference is { } cents ? Formats.Signed(cents, _list.Currency) : "–";
         var tone = difference switch { null => Tone.Muted, 0 => Tone.Success, _ => Tone.Warning };
         _differenceBox.Use(Border.BackgroundProperty, Tones.Background(tone));
         _difference.Use(TextBlock.ForegroundProperty, tone == Tone.Muted ? "Mat.TextMuted" : Tones.Text(tone));
@@ -155,12 +156,12 @@ internal sealed class ShiftDialog : OverlayDialog
             [
                 new MatFact(T("Verkaufsliste", "Sale list"), _list.Name),
                 new MatFact(T("Geöffnet", "Opened"), Formats.When(shift.Shift.OpenedAt, zone)),
-                new MatFact(T("Wechselgeld", "Opening cash"), Formats.Amount(shift.Row.OpeningCents)),
+                new MatFact(T("Wechselgeld", "Opening cash"), Formats.Amount(shift.Row.OpeningCents, _list.Currency)),
                 new MatFact(T("Verkäufe", "Sales"), Formats.Count(shift.Row.SaleCount)),
-                new MatFact(T("Einnahmen", "Revenue"), Formats.Amount(shift.Row.RevenueCents)),
+                new MatFact(T("Einnahmen", "Revenue"), Formats.Amount(shift.Row.RevenueCents, _list.Currency)),
             ],
         };
-        var expected = Ui.Text(Formats.Amount(shift.Row.ExpectedCents), null, MatTokens.Type.Fs2xl, FontWeight.Bold);
+        var expected = Ui.Text(Formats.Amount(shift.Row.ExpectedCents, _list.Currency), null, MatTokens.Type.Fs2xl, FontWeight.Bold);
         expected.HorizontalAlignment = HorizontalAlignment.Right;
         var panel = new StackPanel
         {
@@ -174,7 +175,7 @@ internal sealed class ShiftDialog : OverlayDialog
         if (RefusedService.Of(_list.Key) is { Count: > 0 } refused)
         {
             var note = new InfoBar { Margin = new Thickness(0) };
-            note.Show(F("{0} nicht übertragene Verkäufe ({1}) sind darin nicht enthalten.", "{0} sales that were not transferred ({1}) are not included.", refused.Count, Formats.Amount(refused.TotalCents)), InfoSeverity.Warning);
+            note.Show(F("{0} nicht übertragene Verkäufe ({1}) sind darin nicht enthalten.", "{0} sales that were not transferred ({1}) are not included.", refused.Count, Formats.Amount(refused.TotalCents, _list.Currency)), InfoSeverity.Warning);
             panel.Children.Add(note);
         }
 

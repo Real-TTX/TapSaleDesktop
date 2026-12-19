@@ -55,8 +55,8 @@ public static class RefusedService
     public static byte[] ExportCsv(IReadOnlyList<RefusedEntry> entries)
     {
         var sales = entries.Where(entry => entry.IsSale).ToList();
-        var names = sales.GroupBy(entry => entry.ListId).ToDictionary(group => group.Key, group => group.First().ListName);
+        var names = sales.GroupBy(entry => entry.ListId).ToDictionary(group => group.Key, group => group.First());
         var connection = sales.Count > 0 ? ConnectionService.Find(sales[0].ConnectionId) : null;
-        return SaleService.Csv(sales.Select(entry => entry.Sale!), connection ?? new Connection(), id => names.GetValueOrDefault(id));
+        return SaleService.Csv(sales.Select(entry => entry.Sale!), connection ?? new Connection(), id => names.GetValueOrDefault(id)?.ListName, id => names.GetValueOrDefault(id)?.Currency);
     }
 }

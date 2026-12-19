@@ -18,7 +18,7 @@ public static class SampleData
         var now = Moments.Clean(AppClock.UtcNow);
         var anna = new PersonName { Id = "p-anna", Name = "Anna Berger" };
         var ben = new PersonName { Id = "p-ben", Name = "Ben Koch" };
-        string[] features = ["share", "images", "wait"];
+        string[] features = ["share", "images", "wait", "currency"];
         var cloud = new Connection
         {
             Id = Id(1), Kind = ConnectionKind.MatCloud, ServerUrl = Connection.DefaultCloudUrl, PersonId = anna.Id, PersonName = anna.Name, Email = "anna@example.com",

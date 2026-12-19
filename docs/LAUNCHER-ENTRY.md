@@ -32,7 +32,7 @@ new ThixApp
                   "gezähltem Geld und Differenz. Verkaufslisten mit Kategorien, Farben, Symbolen und Bildern, Verkäufe mit Storno und " +
                   "CSV-Export, die Auswertung nach Produkt, Tag, Person und Schicht. Ein Verkauf liegt immer zuerst auf dem Computer, auch " +
                   "ohne Internet. Ganz ohne Konto auf diesem Computer, oder in MatCloud bzw. auf einem eigenen TapSale-Server auf allen " +
-                  "Geräten und mit anderen geteilt, als Verkäufer oder Verwalter. Offene Ladenkasse, kein Aufzeichnungssystem mit TSE.",
+                  "Geräten und mit anderen geteilt, als Verkäufer oder Verwalter. Jede Verkaufsliste in ihrer Währung. Keine Kasse mit TSE (§ 146a AO).",
     Icon = "calculator",
     Repository = "Real-TTX/TapSaleDesktop",
     Feed = FeedKind.ChannelManifest,

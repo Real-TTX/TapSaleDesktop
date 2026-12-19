@@ -76,6 +76,8 @@ src/TapSale          the app: App (start, single instance, setup, tray, notifica
 - **Never call a service inside `TapSaleStore.Write/Read`** (they open a transaction of their own): work on the `StoreSession`.
 - Product versions: another name, price or kind is a new `versionId` (`ListService.SaveProduct`); everything else keeps it. Every version stays in the store: a transfer replays them.
 - The order at the till follows the list (`Cart.Follow`) – but not while it is being paid: the customer pays what they were told.
+- **A list has one currency** (`ListEntry.Currency`): every amount names it (`Formats.Amount(cents, currency)`, `new CashEntry(currency)`), there is no default to forget. It is fixed
+  once something was sold or counted (`ListService.CurrenciesOf`); a host without the feature `currency` gets lists in euros only (`Connection.CanCurrency`), also by a transfer.
 - Money only through the domain (`Money.TryParse`, `Money.Format`), totals through `SaleRules`, numbers of a report through `Report.Build`.
 - Days count in the time zone of the connection's person (`Connection.Zone`).
 - Tokens: `TokenStore` only, never in a log, a message or the outbox.
@@ -85,7 +87,8 @@ src/TapSale          the app: App (start, single instance, setup, tray, notifica
 - A list page has the toolbar above and the actions below (positive to negative, delete apart); a form Speichern, Zurück, gap, Löschen. Errors at their field.
 - An automatic update never restarts a till in use: not while a shift is open or an order is begun (`MainWindow.IsSelling`).
 - The copies (MatDesktop, MatCloud) are never edited here: `node tools/matdesktop-copy.js <src/TapSale>` in MatDesign, `node ../MatCloud/tools/contract-copy.js src/TapSale.Core`.
-- The About page keeps the notice that TapSale is an open cash drawer and no certified recording system (TSE).
+- The About page says that TapSale has no certified security device (TSE) and who may not use it in Germany. Never again that it is "only an open cash drawer": an app that
+  records cash sales is a till in the sense of § 146a AO (TapSale docs/REVIEW.md).
 - Versions: release `<major>.<minor>.<build>-<date>` (main), nightly `nightly-<build>-<date>` (dev), local `local-<date>`.
 - Git: branches `main` (release) and `dev` (nightly). Commits only under the owner's name: no co-author trailers, no assistant names.
 

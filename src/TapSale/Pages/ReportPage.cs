@@ -70,14 +70,14 @@ internal sealed class ReportPage : UserControl
         var (from, to) = _period.Days;
         Report = ReportService.Build(entry.Key, from, to);
         _frame.Subtitle = entry.CanEdit ? F("An „{0}“.", "At “{0}”.", entry.Name) : F("Deine Verkäufe an „{0}“.", "Your sales at “{0}”.", entry.Name);
-        _revenue.Show(Formats.Amount(Report.RevenueCents), _period.Text);
+        _revenue.Show(Formats.Amount(Report.RevenueCents, entry.Currency), _period.Text);
         _sales.Show(Formats.Count(Report.SaleCount));
-        _average.Show(Formats.Amount(ReportService.AverageCents(Report)), T("je Verkauf", "per sale"));
+        _average.Show(Formats.Amount(ReportService.AverageCents(Report), entry.Currency), T("je Verkauf", "per sale"));
         _cancelled.Show(Formats.Count(Report.CancellationCount));
         var refused = RefusedService.Of(entry.Key);
         if (refused.Count > 0)
         {
-            _refused.Show(F("{0} nicht übertragene Verkäufe ({1}) sind hier nicht enthalten.", "{0} sales that were not transferred ({1}) are not included here.", refused.Count, Formats.Amount(refused.TotalCents)), InfoSeverity.Warning);
+            _refused.Show(F("{0} nicht übertragene Verkäufe ({1}) sind hier nicht enthalten.", "{0} sales that were not transferred ({1}) are not included here.", refused.Count, Formats.Amount(refused.TotalCents, entry.Currency)), InfoSeverity.Warning);
         }
         else
         {
@@ -92,19 +92,19 @@ internal sealed class ReportPage : UserControl
 
         var highest = Math.Max(1, Report.ByProduct.Select(row => Math.Abs(row.RevenueCents)).DefaultIfEmpty(1).Max());
         Add(T("Nach Produkt", "By product"), [T("Produkt", "Product"), T("Menge", "Quantity"), T("Einnahmen", "Revenue")],
-            Report.ByProduct.Select(row => new Row(row.Name, [Formats.Count(row.Quantity), Formats.Amount(row.RevenueCents)], row.RevenueCents / (double)highest)));
+            Report.ByProduct.Select(row => new Row(row.Name, [Formats.Count(row.Quantity), Formats.Amount(row.RevenueCents, entry.Currency)], row.RevenueCents / (double)highest)));
         if (Report.ByDay.Count > 1)
         {
             var best = Math.Max(1, Report.ByDay.Max(row => Math.Abs(row.RevenueCents)));
             Add(T("Nach Tag", "By day"), [T("Tag", "Day"), T("Verkäufe", "Sales"), T("Einnahmen", "Revenue")],
-                Report.ByDay.Select(row => new Row(DayText(row.Date), [Formats.Count(row.SaleCount), Formats.Amount(row.RevenueCents)], row.RevenueCents / (double)best)));
+                Report.ByDay.Select(row => new Row(DayText(row.Date), [Formats.Count(row.SaleCount), Formats.Amount(row.RevenueCents, entry.Currency)], row.RevenueCents / (double)best)));
         }
 
         if (entry.CanEdit && Report.BySeller.Count > 1)
         {
             var best = Math.Max(1, Report.BySeller.Max(row => Math.Abs(row.RevenueCents)));
             Add(T("Nach Verkäufer", "By seller"), [T("Verkäufer", "Seller"), T("Verkäufe", "Sales"), T("Einnahmen", "Revenue")],
-                Report.BySeller.Select(row => new Row(row.Seller.Name, [Formats.Count(row.SaleCount), Formats.Amount(row.RevenueCents)], row.RevenueCents / (double)best)));
+                Report.BySeller.Select(row => new Row(row.Seller.Name, [Formats.Count(row.SaleCount), Formats.Amount(row.RevenueCents, entry.Currency)], row.RevenueCents / (double)best)));
         }
 
         if (Report.ByShift.Count > 0)
@@ -123,9 +123,9 @@ internal sealed class ReportPage : UserControl
             Report.ByShift.Select(row => new Row(
                 $"{(row.Name is { Length: > 0 } name ? name : T("Schicht", "Shift"))} · {row.Seller.Name}",
                 [
-                    Formats.Amount(row.OpeningCents), Formats.Amount(row.RevenueCents), Formats.Amount(row.ExpectedCents),
-                    row.CountedCents is { } counted ? Formats.Amount(counted) : T("offen", "open"),
-                    row.DifferenceCents is { } difference ? Formats.Signed(difference) : "–",
+                    Formats.Amount(row.OpeningCents, entry.Currency), Formats.Amount(row.RevenueCents, entry.Currency), Formats.Amount(row.ExpectedCents, entry.Currency),
+                    row.CountedCents is { } counted ? Formats.Amount(counted, entry.Currency) : T("offen", "open"),
+                    row.DifferenceCents is { } difference ? Formats.Signed(difference, entry.Currency) : "–",
                 ],
                 null,
                 $"{Formats.When(row.OpenedAt, zone)} – {(row.ClosedAt is { } closed ? Formats.Time(closed, zone) : T("jetzt", "now"))}",

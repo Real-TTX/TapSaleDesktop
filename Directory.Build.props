@@ -68,7 +68,7 @@
     for every project here; raise it to take a new TapSale.Domain. Its namespaces are global in every project.
   -->
   <PropertyGroup>
-    <TapSaleDomainVersion>1.0.0</TapSaleDomainVersion>
+    <TapSaleDomainVersion>2.0.0</TapSaleDomainVersion>
   </PropertyGroup>
   <ItemGroup>
     <Using Include="TapSale.Domain.Records" />

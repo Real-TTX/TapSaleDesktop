@@ -43,7 +43,7 @@ public sealed record Connection
     /// <summary>The IANA time zone of the person: a day of a report is a day there. Empty: this computer's.</summary>
     public string TimeZone { get; init; } = "";
 
-    /// <summary>What the host can: <c>share</c>, <c>images</c>, <c>wait</c>.</summary>
+    /// <summary>What the host can: <c>share</c>, <c>images</c>, <c>wait</c>, <c>currency</c>.</summary>
     public IReadOnlyList<string> Features { get; init; } = [];
 
     public int SalesPerBatch { get; init; } = Limits.SalesPerBatch;
@@ -64,6 +64,9 @@ public sealed record Connection
 
     public bool Can(string feature) => Features.Contains(feature, StringComparer.Ordinal);
 
+    /// <summary>A list here may have another currency than the euro; a server from before would make it one in euros without a word.</summary>
+    public bool CanCurrency => IsLocal || Can("currency");
+
     /// <summary>The person as the records name them.</summary>
     public PersonName Person => new() { Id = PersonId, Name = PersonName };
 
@@ -83,6 +86,9 @@ public sealed record ListEntry(Connection Connection, SaleList List)
     public ListKey Key => new(Connection.Id, List.Id);
 
     public string Name => List.Name;
+
+    /// <summary>The currency of every amount of the list.</summary>
+    public Currency Currency => Currencies.Of(List.Currency);
 
     /// <summary>Owner or manager: products, categories, name, archive, cancellations.</summary>
     public bool CanEdit => List.Role is ListRole.Owner or ListRole.Manager;

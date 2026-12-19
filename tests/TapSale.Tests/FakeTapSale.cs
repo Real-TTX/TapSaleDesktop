@@ -119,7 +119,7 @@ internal sealed class FakeTapSale(string url, ConnectionKind kind = ConnectionKi
     /// <summary>An older server without the device sign-in.</summary>
     public bool HasNoSignIn { get; set; }
 
-    public List<string> Features { get; } = ["share", "images", "wait"];
+    public List<string> Features { get; } = ["share", "images", "wait", "currency"];
 
     public TimeSpan WaitTime { get; set; } = TimeSpan.FromMilliseconds(150);
 
@@ -515,6 +515,7 @@ internal sealed class FakeTapSale(string url, ConnectionKind kind = ConnectionKi
             {
                 Id = id,
                 Name = input.Name!,
+                Currency = Features.Contains("currency") ? input.Currency ?? "EUR" : "EUR", // a server of before makes every list in euros
                 CategoryDisplayMode = input.CategoryDisplayMode ?? CategoryDisplayMode.Filter,
                 IsActive = input.IsActive ?? true,
                 Owner = new PersonName { Id = person.Id, Name = person.Name },
@@ -530,6 +531,16 @@ internal sealed class FakeTapSale(string url, ConnectionKind kind = ConnectionKi
         if (role == ListRole.Seller)
         {
             return Forbidden();
+        }
+
+        if (input.Currency is { } currency && currency != data.List.Currency && Features.Contains("currency"))
+        {
+            if (data.Sales.Count > 0)
+            {
+                return Error(HttpStatusCode.Conflict, "currency_fixed", "Die Währung dieser Liste bleibt.");
+            }
+
+            data.List = data.List with { Currency = currency };
         }
 
         data.List = data.List with

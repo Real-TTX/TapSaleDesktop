@@ -32,14 +32,14 @@ public sealed class TillUiTests : IDisposable
         await TestData.ClickAsync(till.Tiles[2].AddButton);
         await TestData.ClickAsync(till.Tiles[2].RemoveButton);
         Assert.Equal((2, 1), (till.Tiles[0].Count, till.Tiles[2].Count));
-        Assert.Equal(Money.Format(900, "de"), till.TotalText);
+        Assert.Equal(Money.Format(900, Currencies.Of("EUR"), "de"), till.TotalText);
 
         await TestData.ClickAsync(till.PayButton);
         var payment = till.Payment!;
-        await TestData.ClickAsync(payment.Quick["5 €"]);
+        await TestData.ClickAsync(payment.Quick["5\u00a0€"]);
         Assert.False(payment.Confirm.IsEnabled);
         Assert.Contains("4,00", payment.ChangeText); // what is still missing
-        await TestData.ClickAsync(payment.Quick["20 €"]);
+        await TestData.ClickAsync(payment.Quick["20\u00a0€"]);
         Assert.Contains("11,00", payment.ChangeText);
         await TestData.ClickAsync(payment.Confirm);
 

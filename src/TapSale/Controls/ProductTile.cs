@@ -20,15 +20,17 @@ internal sealed class ProductTile : Panel
     private readonly Border _badge;
     private readonly TextBlock _count = new() { FontSize = MatTokens.Type.FsSm, FontWeight = FontWeight.Bold, HorizontalAlignment = HorizontalAlignment.Center };
     private readonly string _color;
+    private readonly string _price;
 
-    public ProductTile(ListKey list, Product product, bool isRow, Action<Product> add, Action<Product> remove)
+    public ProductTile(ListEntry list, Product product, bool isRow, Action<Product> add, Action<Product> remove)
     {
         Product = product;
+        _price = ProductParts.Price(product, list.Currency);
         _color = product.Color;
         var name = new TextBlock { Text = product.Name, FontSize = 15, FontWeight = FontWeight.SemiBold, TextWrapping = isRow ? TextWrapping.NoWrap : TextWrapping.Wrap, MaxLines = isRow ? 1 : 2, TextTrimming = TextTrimming.CharacterEllipsis };
-        var price = new TextBlock { Text = ProductParts.Price(product), FontSize = isRow ? 15 : MatTokens.Type.FsMd, FontWeight = isRow ? FontWeight.SemiBold : FontWeight.Normal, VerticalAlignment = VerticalAlignment.Center };
+        var price = new TextBlock { Text = _price, FontSize = isRow ? 15 : MatTokens.Type.FsMd, FontWeight = isRow ? FontWeight.SemiBold : FontWeight.Normal, VerticalAlignment = VerticalAlignment.Center };
         price.Use(TextBlock.ForegroundProperty, isRow ? "Mat.Text" : "Mat.TextMuted");
-        var mark = ProductParts.Mark(list, product, isRow ? 40 : 56);
+        var mark = ProductParts.Mark(list.Key, product, isRow ? 40 : 56);
         mark.Margin = new Thickness(0, 0, 12, 0);
         Control content;
         if (isRow)
@@ -117,8 +119,8 @@ internal sealed class ProductTile : Panel
         _count.Text = F("{0}×", "{0}×", count);
         _badge.IsVisible = _remove.IsVisible = count > 0;
         AutomationProperties.SetName(_add, count > 0
-            ? F("{0}, {1}, {2} in der Bestellung", "{0}, {1}, {2} in the order", Product.Name, ProductParts.Price(Product), count)
-            : $"{Product.Name}, {ProductParts.Price(Product)}");
+            ? F("{0}, {1}, {2} in der Bestellung", "{0}, {1}, {2} in the order", Product.Name, _price, count)
+            : $"{Product.Name}, {_price}");
         // the person's colour as the line around the tile, stronger while it is in the order
         _add.BorderBrush = ProductParts.DataBrush(_color, count > 0 ? 1 : 0.45);
         _add.BorderThickness = new Thickness(count > 0 ? 2 : 1);

@@ -85,9 +85,9 @@ internal static class SelfTest
             var product = ListService.SaveProduct(sample.Market, null, new ProductInput("Selbsttest", "3,50", ProductKind.Product, null, "#167D6D", "tag"));
             var cart = new Cart();
             cart.Add(product);
-            var sale = SaleService.Complete(cart.Checkout(sample.Market), 500);
+            var sale = SaleService.Complete(cart.Checkout(ListService.Get(sample.Market)), 500);
             Ensure(SaleService.Find(sample.Market, sale.Id)?.Sale.ChangeCents == 150, "the sale was not read back");
-            return Task.FromResult($"{report.SaleCount} sales, {Money.Format(report.RevenueCents, "de")}");
+            return Task.FromResult($"{report.SaleCount} sales, {Money.Format(report.RevenueCents, Currencies.Of(null), "de")}");
         });
 
         await Check("app API (sign-in in the browser, a round of the sync, a sale)", async () =>
@@ -106,7 +106,7 @@ internal static class SelfTest
                 Ensure(entry is { Name: "Selbsttest-Liste", CanEdit: true } && entry.List.Products[0] is { PriceCents: 350, Kind: ProductKind.Product }, "list not read");
                 var cart = new Cart();
                 cart.Add(entry.List.Products[0]);
-                SaleService.Complete(cart.Checkout(entry.Key), 350);
+                SaleService.Complete(cart.Checkout(entry), 350);
                 await SyncService.RoundAsync(connection.Id);
                 Ensure(host.Sales == 1 && SyncService.StatusOf(ConnectionService.Get(connection.Id)).Pending == 0, "the sale was not sent");
                 await ConnectionService.DisconnectAsync(connection.Id);

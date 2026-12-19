@@ -99,7 +99,7 @@ internal static class ProductParts
     }
 
     /// <summary>The price as the till reads it: a deposit that comes back counts against the sale.</summary>
-    public static string Price(Product product) => Formats.Amount(product.Kind == ProductKind.DepositReturn ? -product.PriceCents : product.PriceCents);
+    public static string Price(Product product, Currency currency) => Formats.Amount(product.Kind == ProductKind.DepositReturn ? -product.PriceCents : product.PriceCents, currency);
 
     /// <summary>A button with an icon alone, its name as tooltip (with the key) and for a screen reader.</summary>
     public static Button IconButton(string icon, string name, string? key = null, double size = 16, string theme = "MatButton.Icon")

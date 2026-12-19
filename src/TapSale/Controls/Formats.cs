@@ -19,11 +19,15 @@ public static class Formats
     /// <summary>"1.204" (German thousands).</summary>
     public static string Count(long count) => count.ToString("N0", Culture);
 
-    /// <summary>"12,50 €" / "€12.50".</summary>
-    public static string Amount(long cents) => Money.Format(cents, MatLanguage.Code);
+    /// <summary>"12,50 €" / "€12.50", in the currency of the list.</summary>
+    public static string Amount(long cents, Currency currency) => Money.Format(cents, currency, MatLanguage.Code);
+
+    /// <summary>What was typed so far with the sign of its currency: "12,5 €" / "€12.5".</summary>
+    public static string Typed(string text, Currency currency) =>
+        MatLanguage.IsGerman ? $"{text}\u00a0{currency.Sign}" : currency.Sign.Length > 1 ? $"{currency.Sign}\u00a0{text}" : $"{currency.Sign}{text}";
 
     /// <summary>An amount with its sign, for a difference: "+1,00 €", "-0,50 €", "0,00 €".</summary>
-    public static string Signed(long cents) => cents > 0 ? $"+{Amount(cents)}" : Amount(cents);
+    public static string Signed(long cents, Currency currency) => cents > 0 ? $"+{Amount(cents, currency)}" : Amount(cents, currency);
 
     /// <summary>"19.12.2026" / the culture's short date.</summary>
     public static string Day(DateOnly day) => day.ToString(MatLanguage.IsGerman ? "dd.MM.yyyy" : "d", Culture);

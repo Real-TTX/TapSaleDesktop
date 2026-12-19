@@ -28,6 +28,8 @@ internal sealed class ListForm : UserControl
     private readonly TextBox _name = new() { MaxLength = Limits.ListName };
     private readonly ComboBox _connection = new() { MinWidth = 320 };
     private readonly MatFormField _connectionField;
+    private readonly ComboBox _currency = new() { MinWidth = 320, HorizontalAlignment = HorizontalAlignment.Left, IsTextSearchEnabled = true };
+    private readonly MatFormField _currencyField;
     private readonly ChoiceCards _mode = new(T("Kategorien an der Kasse", "Categories at the till"),
     [
         new CardChoice("filter", "filter", T("Filter", "Filter"), T("Alle Produkte auf einmal, die Kategorien als Knöpfe darüber.", "All products at once, the categories as buttons above them.")),
@@ -51,6 +53,7 @@ internal sealed class ListForm : UserControl
     private readonly ActionBar _generalActions;
     private ListKey? _key;
     private IReadOnlyList<Connection> _connections = [];
+    private IReadOnlyList<Currency> _choices = [];
     private bool _refreshPosted;
 
     public ListForm()
@@ -60,6 +63,10 @@ internal sealed class ListForm : UserControl
         _connectionField = _fields.Add("Connection", T("Ort", "Place"), _connection, T("Auf „Dieser Computer“ bleibt sie nur hier. In MatCloud oder auf einem Server haben auch deine anderen Geräte die Liste, und du kannst sie teilen.",
             "A list on “This computer” stays here only. In MatCloud or on a server your other devices have the list too, and you can share it."), _generalTab);
         _connection.HorizontalAlignment = HorizontalAlignment.Left;
+        _connection.SelectionChanged += (_, _) => ShowCurrencies();
+        AutomationProperties.SetName(_currency, T("Währung", "Currency"));
+        _currencyField = _fields.Add(nameof(SaleList.Currency), T("Währung", "Currency"), _currency, "", _generalTab);
+        _currency.SelectionChanged += (_, _) => _wanted = _isFilling ? _wanted : ChosenCurrency ?? _wanted;
         _save.Click += (_, _) => Save();
         _back.Click += (_, _) => Ui.MainOf(this)?.GoBack();
         _delete.Click += async (_, _) =>
@@ -78,6 +85,7 @@ internal sealed class ListForm : UserControl
             {
                 _fields.Add(nameof(SaleList.Name), T("Name", "Name"), _name, T("z. B. „Sommerfest 2026“ oder „Vereinsheim“.", "e.g. “Summer fair 2026” or “Club house”."), _generalTab),
                 _connectionField,
+                _currencyField,
                 _fields.Add(nameof(SaleList.CategoryDisplayMode), T("Kategorien an der Kasse", "Categories at the till"), _mode, tab: _generalTab),
             },
         }, 860);
@@ -89,7 +97,7 @@ internal sealed class ListForm : UserControl
             .AddColumn(T("Kategorie", "Category"), "1.3*", product => DataTable<Product>.TextCell(CategoryName(product), "Mat.TextMuted"))
             .AddColumn(T("Art", "Kind"), "140", product => DataTable<Product>.TextCell(DomainTexts.Kind(product.Kind, MatLanguage.Code), "Mat.TextMuted"))
             .AddColumn(T("Zustand", "State"), "130", product => product.IsActive ? new StatePill(T("Im Verkauf", "On sale"), "check", Tone.Success) : new StatePill(T("Archiviert", "Archived"), "archive", Tone.Muted))
-            .AddColumn(T("Preis", "Price"), "100", product => DataTable<Product>.TextCell(ProductParts.Price(product), isStrong: true), alignRight: true);
+            .AddColumn(T("Preis", "Price"), "100", product => DataTable<Product>.TextCell(ProductParts.Price(product, Currencies.Of(List?.Currency)), isStrong: true), alignRight: true);
         _products.EmptyText = T("Noch keine Produkte.", "No products yet.");
         _products.SelectionChanged += (_, _) => UpdateActions();
         _products.ItemActivated += (_, product) => Ui.MainOf(this)?.ShowProductForm(_key!.Value, product.Id);
@@ -185,6 +193,10 @@ internal sealed class ListForm : UserControl
 
     internal ComboBox ConnectionBox => _connection;
 
+    internal ComboBox CurrencyBox => _currency;
+
+    internal string CurrencyNote => _currencyField.Hint ?? "";
+
     internal ChoiceCards ModeCards => _mode;
 
     internal Button SaveButton => _save;
@@ -227,6 +239,8 @@ internal sealed class ListForm : UserControl
         var place = entry?.Connection.Id ?? (ListService.Current?.Connection ?? _connections.FirstOrDefault(connection => !connection.IsLocal) ?? _connections.FirstOrDefault())?.Id;
         _connection.SelectedIndex = _connections.ToList().FindIndex(connection => connection.Id == place);
         _connection.IsEnabled = entry is null;
+        _wanted = entry?.Currency.Code ?? ListService.CurrencyForNew().Code;
+        ShowCurrencies();
         _name.Text = entry?.Name ?? "";
         _mode.SelectedKey = (entry?.List.CategoryDisplayMode ?? CategoryDisplayMode.Filter).ToString().ToLowerInvariant();
         _tabs.SelectedItem = tab switch { ProductsTab => _productsTab, CategoriesTab => _categoriesTab, ShareTab => _shareTab, _ => _generalTab };
@@ -236,6 +250,29 @@ internal sealed class ListForm : UserControl
     }
 
     public void SelectTab(string tab) => Load(_key, tab);
+
+    /// <summary>The currency the form shows or would show, also while a place is chosen that knows only the euro.</summary>
+    private string _wanted = Currencies.Default;
+
+    private bool _isFilling;
+
+    /// <summary>The currencies the list can have (a new one: those of its place), by their code.</summary>
+    private void ShowCurrencies()
+    {
+        var place = _connection.SelectedIndex >= 0 && _connection.SelectedIndex < _connections.Count ? _connections[_connection.SelectedIndex] : null;
+        var canChoose = place?.CanCurrency != false;
+        _choices = _key is { } key ? ListService.CurrenciesOf(key) : canChoose ? Currencies.All : [Currencies.Of(null)];
+        _isFilling = true;
+        _currency.ItemsSource = _choices.Select(currency => $"{currency.Code} – {currency.Name(MatLanguage.Code)}").ToList();
+        _currency.SelectedIndex = Math.Max(0, _choices.ToList().FindIndex(currency => currency.Code == _wanted));
+        _isFilling = false;
+        _currency.IsEnabled = _choices.Count > 1 && (_key is not { } known || ListService.Find(known)?.CanEdit == true);
+        _currencyField.Hint = !canChoose ? T("Dieser Server kennt nur Euro. Für andere Währungen braucht er ein Update.", "This server only knows the euro. It needs an update for other currencies.")
+            : _choices.Count > 1 ? T("Aller Preise und Verkäufe dieser Liste. Nach dem ersten Verkauf bleibt sie.", "Of every price and sale of this list. It stays once something was sold.")
+            : T("Sie bleibt, weil hier schon verkauft oder gezählt wurde. Eine andere Währung braucht eine eigene Liste.", "It stays, because something was sold or counted here. Another currency needs a list of its own.");
+    }
+
+    private string? ChosenCurrency => _currency.SelectedIndex >= 0 && _currency.SelectedIndex < _choices.Count ? _choices[_currency.SelectedIndex].Code : null;
 
     /// <summary>The tables and what may be done, again from the store (the text a person is writing stays).</summary>
     private void Refresh()
@@ -291,7 +328,9 @@ internal sealed class ListForm : UserControl
         {
             if (_key is { } key)
             {
-                ListService.Update(key, _name.Text ?? "", mode, ListService.Get(key).List.IsActive);
+                ListService.Update(key, _name.Text ?? "", mode, ListService.Get(key).List.IsActive, ChosenCurrency);
+                _wanted = ListService.Get(key).List.Currency;
+                ShowCurrencies();
                 _frame.Message.Show(T("Gespeichert.", "Saved."), InfoSeverity.Success);
                 return;
             }
@@ -301,7 +340,7 @@ internal sealed class ListForm : UserControl
                 throw new BusinessException(T("Bitte einen Ort wählen.", "Please choose a place."), "Connection");
             }
 
-            var made = ListService.Create(_connections[_connection.SelectedIndex].Id, _name.Text ?? "", mode);
+            var made = ListService.Create(_connections[_connection.SelectedIndex].Id, _name.Text ?? "", mode, ChosenCurrency);
             ListService.Open(made.Key);
             Load(made.Key, ProductsTab);
             _frame.Message.Show(F("„{0}“ ist angelegt. Jetzt die Produkte.", "“{0}” is created. Now the products.", made.Name), InfoSeverity.Success);

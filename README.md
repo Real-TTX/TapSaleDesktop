@@ -6,8 +6,9 @@ ohne Konto, in **MatCloud** oder auf einem **eigenen Server**, allein oder mit a
 
 ![Die Kasse: links die Produkte als Kacheln mit den Kategorien als Filter, rechts die Bestellung mit Summe und „Kassieren“](docs/images/till-order-light.png)
 
-> **Offene Ladenkasse, kein Aufzeichnungssystem mit TSE.** TapSale ist eine offene Ladenkasse mit Strichliste und kein elektronisches
-> Aufzeichnungssystem mit zertifizierter technischer Sicherheitseinrichtung (TSE, § 146a AO). Wer dazu verpflichtet ist, braucht eine andere Kasse.
+> **Keine Kasse mit TSE.** TapSale hat keine zertifizierte technische Sicherheitseinrichtung. Wer in Deutschland seine Einnahmen für die Steuer
+> aufzeichnen muss, darf Barverkäufe damit nicht erfassen (§ 146a AO): Dafür braucht es eine Kasse mit TSE oder eine offene Ladenkasse, die auf Papier
+> gezählt wird. Andere Länder haben eigene Regeln.
 
 ## Varianten
 
@@ -23,7 +24,8 @@ Alle sprechen dieselbe [App-API](https://github.com/Real-TTX/TapSale/blob/main/d
 
 - **Die Kasse** für Finger und Tastatur: große Kacheln oder eine Liste, Kategorien als Filter, als Abschnitte oder nacheinander, Suche. Rechts die
   Bestellung mit + und −, Zurücksetzen mit Rückfrage.
-- **Bezahlen** mit eigenem Ziffernblock, 5/10/20/50 € und „Passend“; das Rückgeld bleibt groß stehen, bis der Nächste dran ist. Kommt mehr Pfand zurück,
+- Jede Verkaufsliste hat ihre **Währung** (148 zur Auswahl, mit ihren Nachkommastellen); Beträge zweier Währungen werden nie addiert
+- **Bezahlen** mit eigenem Ziffernblock, den Scheinen der Währung (5/10/20/50 €) und „Passend“; das Rückgeld bleibt groß stehen, bis der Nächste dran ist. Kommt mehr Pfand zurück,
   als gekauft wird, sagt TapSale, was auszuzahlen ist. Ein Doppeltipp bucht einmal.
 - **Schichten:** mit gezähltem Wechselgeld öffnen, beim Schließen das Soll, das Gezählte und die Differenz.
 - **Vollbild** (F11) für eine feste Theke.

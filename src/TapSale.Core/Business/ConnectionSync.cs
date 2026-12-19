@@ -101,6 +101,8 @@ internal sealed class ConnectionSync(Guid connectionId)
             }
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
+                // the host was away, perhaps for an update: what it can is asked again
+                _knowsPerson = false;
                 // whatever it was, the sync of a till never ends: it says so and tries again
                 if (exception is not ApiException)
                 {

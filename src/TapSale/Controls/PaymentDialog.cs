@@ -177,7 +177,7 @@ internal sealed class PaymentDialog : OverlayDialog
             {
                 Content = new TextBlock { Text = shown ?? text, FontWeight = FontWeight.SemiBold, FontSize = size, HorizontalAlignment = HorizontalAlignment.Center },
                 Height = 46,
-                Padding = new Thickness(4, 0),
+                Padding = new Thickness(shown is null ? 4 : 1, 0),
                 HorizontalAlignment = HorizontalAlignment.Stretch,
                 HorizontalContentAlignment = HorizontalAlignment.Center,
                 Focusable = false,
@@ -193,7 +193,7 @@ internal sealed class PaymentDialog : OverlayDialog
         var isShort = currency.Notes.Any(note => Money.FormatWhole(note, currency, MatLanguage.Code).Length > 7);
         foreach (var note in currency.Notes)
         {
-            Add(Money.FormatWhole(note, currency, MatLanguage.Code), () => Cash.Set(note * currency.Unit), isShort ? MatTokens.Type.FsMd : MatTokens.Type.FsLg, isShort ? Formats.Count(note) : null);
+            Add(Money.FormatWhole(note, currency, MatLanguage.Code), () => Cash.Set(note * currency.Unit), isShort ? MatTokens.Type.FsSm : MatTokens.Type.FsLg, isShort ? Formats.Count(note) : null);
         }
 
         return grid;

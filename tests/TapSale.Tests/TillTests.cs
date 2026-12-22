@@ -150,6 +150,13 @@ public sealed class TillTests : IDisposable
         Assert.Equal((-50, "Abend"), (closed.Row.DifferenceCents, closed.Shift.Name));
         Assert.Null(ShiftService.Current(fest.Key));
         Assert.Throws<BusinessException>(() => ShiftService.Close(_here.Id, opened.Shift.Id, "158,50"));
+
+        // the shift as a whole: its row, its sales by filter and by its name, its report
+        Assert.Equal(closed.Row, Assert.Single(ShiftService.List(fest.Key)).Row);
+        Assert.Equal(3, SaleService.History(fest.Key, new SaleFilter()).Count);
+        Assert.Equal(2, SaleService.History(fest.Key, new SaleFilter(ShiftId: opened.Shift.Id)).Count);
+        Assert.Equal(2, SaleService.History(fest.Key, new SaleFilter(Text: "abend")).Count);
+        Assert.Equal(900, ReportService.Build(fest.Key, shiftId: opened.Shift.Id).RevenueCents);
         Assert.Throws<BusinessException>(() => ShiftService.Open(fest.Key, "1.234"));
         Assert.Throws<BusinessException>(() => ShiftService.Open(fest.Key, "-5"));
     }

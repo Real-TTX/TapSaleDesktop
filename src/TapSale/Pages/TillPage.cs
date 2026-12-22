@@ -378,16 +378,27 @@ internal sealed class TillPage : UserControl
             return;
         }
 
-        var dialog = new ShiftDialog(_list, ShiftService.Current(_list.Key));
+        var key = _list.Key;
+        var dialog = new ShiftDialog(_list, ShiftService.Current(key));
         dialog.CloseRequested += (_, _) => _overlay.Close();
         dialog.Saved += (_, shift) =>
         {
             _overlay.Close();
-            Message.Show(shift.IsOpen
-                ? F("Die Schicht ist offen, mit {0} in der Kasse.", "The shift is open, with {0} in the drawer.", Formats.Amount(shift.Shift.OpeningCents, dialog.Cash.Currency))
-                : F("Die Schicht ist geschlossen. Differenz: {0}.", "The shift is closed. Difference: {0}.", Formats.Signed(shift.Row.DifferenceCents ?? 0, dialog.Cash.Currency)),
-                shift.IsOpen || shift.Row.DifferenceCents == 0 ? InfoSeverity.Success : InfoSeverity.Warning);
+            var text = shift.IsOpen ? F("Die Schicht ist offen, mit {0} in der Kasse.", "The shift is open, with {0} in the drawer.", Formats.Amount(shift.Shift.OpeningCents, dialog.Cash.Currency))
+                : shift.Row.DifferenceCents == 0 ? T("Die Schicht ist geschlossen. Die Kasse stimmt auf den Cent.", "The shift is closed. The drawer is right to the cent.")
+                : F("Die Schicht ist geschlossen. Differenz: {0}.", "The shift is closed. Difference: {0}.", Formats.Signed(shift.Row.DifferenceCents ?? 0, dialog.Cash.Currency));
+            var severity = shift.IsOpen || shift.Row.DifferenceCents == 0 ? InfoSeverity.Success : InfoSeverity.Warning;
             Refresh();
+
+            // a closed shift is looked at as a whole, as on the web; a counter in full screen stays at its till
+            if (!shift.IsOpen && Ui.MainOf(this) is { IsFullScreen: false } window)
+            {
+                window.ShowShift(key, shift.Shift.Id);
+                window.ShowInfo(text, severity);
+                return;
+            }
+
+            Message.Show(text, severity);
         };
         _overlay.Show(dialog);
     }

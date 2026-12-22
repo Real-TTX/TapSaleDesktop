@@ -98,7 +98,7 @@ public partial class SettingsPage : UserControl
             (["F4"], T("Schicht öffnen oder schließen", "Open or close the shift")),
             (OperatingSystem.IsMacOS() ? ["⌃⌘F", "F11"] : ["F11"], T("Vollbild ein und aus", "Full screen on and off")),
             (["Esc"], T("Zurück, Dialog schließen", "Back, close a dialog")),
-            ([$"{command}+1 … 4"], T("Kasse, Verkäufe, Auswertung, Verkaufslisten", "Till, sales, report, sale lists")),
+            ([$"{command}+1 … 5"], T("Kasse, Verkäufe, Auswertung, Verkaufslisten, Kassenschicht", "Till, sales, report, sale lists, cash shift")),
             ([$"{command}+L"], T("Verkaufsliste wechseln", "Switch the sale list")),
             (["F5"], T("Jetzt abgleichen", "Sync now")),
         ];

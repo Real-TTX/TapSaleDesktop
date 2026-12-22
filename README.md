@@ -34,13 +34,14 @@ Alle sprechen dieselbe [App-API](https://github.com/Real-TTX/TapSale/blob/main/d
 - **Barcode-Scanner** (USB oder Bluetooth, wie eine Tastatur): Ein Scan legt das Produkt in die Bestellung. Kennt die Liste den Code nicht, bietet TapSale an, das Produkt anzulegen.
 - **Steuersätze** je Produkt: die enthaltene Steuer steht auf dem Beleg, in der Auswertung und im CSV. TapSale schlägt von sich aus keinen vor; wer keine Umsatzsteuer ausweist
   (Kleinunternehmer), lässt das Feld leer.
-- **Schichten:** mit gezähltem Wechselgeld öffnen, beim Schließen das Soll, das Gezählte und die Differenz.
+- **Kassenschicht:** mit gezähltem Wechselgeld öffnen, beim Schließen das Soll, das Gezählte und die Differenz. Eine eigene Seite zeigt die laufende und alle früheren Schichten, jede mit
+  Auswertung, ihren Verkäufen und CSV-Export.
 - **Vollbild** (F11) für eine feste Theke.
 - **Verkaufslisten:** was an einem Stand oder auf einem Fest verkauft wird. Produkte mit Name, Preis (Komma oder Punkt), Steuersatz, Barcode, Pfand und Pfandrückgabe, Kategorie,
   Farbe, Symbol oder Bild; sortieren durch Ziehen; duplizieren fürs nächste Jahr; archivieren.
 - **Teilen:** Verkäufer verkaufen und sehen ihre eigenen Verkäufe, Verwalter ändern auch Produkte, stornieren und sehen alles. Was eine Rolle nicht darf,
   wird nicht angeboten.
-- **Verkäufe** mit Filter nach Tagen, Person, Produkt und Text, Beleg zum Drucken und Kopieren, Storno, CSV-Export. **Auswertung** nach Produkt, Tag, Person, Steuersatz und Schicht,
+- **Verkäufe** mit Filter nach Tagen, Person, Produkt, Schicht und Text, Beleg zum Drucken und Kopieren, Storno, CSV-Export. **Auswertung** nach Produkt, Tag, Person, Steuersatz und Schicht,
   auch offline, mit denselben Zahlen wie auf dem Server.
 - **Mehrere Verbindungen zugleich:** „Dieser Computer“, MatCloud und beliebig viele Server. Eine Liste dieses Computers zieht mit „Übertragen nach …“
   um, mit allen Verkäufen und Schichten.
@@ -61,6 +62,10 @@ Alle sprechen dieselbe [App-API](https://github.com/Real-TTX/TapSale/blob/main/d
 | Auswertung | Verkäufe |
 |---|---|
 | ![Einnahmen, Verkäufe, Schnitt und die Produkte](docs/images/report-light.png) | ![Die Verkäufe mit Filtern und Zustand](docs/images/sales-dark.png) |
+
+| Kassenschicht | Eine Schicht |
+|---|---|
+| ![Die laufende Schicht und alle früheren mit Soll, Gezähltem und Differenz](docs/images/shifts-light.png) | ![Die Kasse und die Zahlen einer Schicht](docs/images/shift-dark.png) |
 
 | Produkte einer Liste | Teilen |
 |---|---|
@@ -100,7 +105,7 @@ Für Administratoren: `TapSaleSetup.exe --quiet [--desktop-shortcut=yes|no] [--a
 | F4 | Schicht öffnen oder schließen |
 | F11 | Vollbild ein und aus |
 | Esc | Zurück, Dialog schließen |
-| Strg+1 … 4 | Kasse, Verkäufe, Auswertung, Verkaufslisten |
+| Strg+1 … 5 | Kasse, Verkäufe, Auswertung, Verkaufslisten, Kassenschicht |
 | Strg+L | Verkaufsliste wechseln |
 | F1 · Strg+, · Strg+B · F5 | Tasten anzeigen · Einstellungen · Menü einklappen · jetzt abgleichen |
 

@@ -28,6 +28,8 @@ public partial class MainWindow : MatWindow
     private readonly Lazy<SalesPage> _sales = new(() => new SalesPage());
     private readonly Lazy<SalePage> _sale = new(() => new SalePage());
     private readonly Lazy<ReportPage> _report = new(() => new ReportPage());
+    private readonly Lazy<ShiftsPage> _shifts = new(() => new ShiftsPage());
+    private readonly Lazy<ReportPage> _shift = new(() => new ReportPage(isOfShift: true));
     private readonly Lazy<ListsPage> _lists = new(() => new ListsPage());
     private readonly Lazy<ListForm> _listForm = new(() => new ListForm());
     private readonly Lazy<ProductForm> _productForm = new(() => new ProductForm());
@@ -37,6 +39,7 @@ public partial class MainWindow : MatWindow
     private readonly Lazy<SettingsPage> _settings = new(() => new SettingsPage());
     private readonly Lazy<AboutPage> _about = new(() => new AboutPage());
     private readonly MatNavItem _tillItem;
+    private readonly MatNavItem _shiftsItem;
     private readonly MatNavItem _salesItem;
     private readonly MatNavItem _reportItem;
     private readonly MatNavItem _listsItem;
@@ -77,12 +80,13 @@ public partial class MainWindow : MatWindow
 
         var command = Ui.CommandKey.Name;
         _tillItem = new MatNavItem("calculator", T("Kasse", "Till"), $"{command}+1");
+        _shiftsItem = new MatNavItem("clock", T("Kassenschicht", "Cash shift"), $"{command}+5");
         _salesItem = new MatNavItem("list", T("Verkäufe", "Sales"), $"{command}+2");
         _reportItem = new MatNavItem("chart-bar", T("Auswertung", "Report"), $"{command}+3");
         _listsItem = new MatNavItem("tag", T("Verkaufslisten", "Sale lists"), $"{command}+4");
         _refusedItem = new MatNavItem("alert", T("Nicht übertragen", "Not transferred"));
         _settingsItem = new MatNavItem("settings", T("Einstellungen", "Settings"), $"{command}+,");
-        Nav.Items.AddRange([_tillItem, _salesItem, _reportItem, _listsItem]);
+        Nav.Items.AddRange([_tillItem, _shiftsItem, _salesItem, _reportItem, _listsItem]);
         Nav.Settings = _settingsItem;
         Nav.TitleBar = TitleBar;
         Nav.Version = AppInfo.Version;
@@ -150,6 +154,11 @@ public partial class MainWindow : MatWindow
     internal SalePage SalePage => _sale.Value;
 
     internal ReportPage ReportPage => _report.Value;
+
+    internal ShiftsPage ShiftsPage => _shifts.Value;
+
+    /// <summary>The report of one shift.</summary>
+    internal ReportPage ShiftPage => _shift.Value;
 
     internal ListsPage ListsPage => _lists.Value;
 
@@ -236,6 +245,20 @@ public partial class MainWindow : MatWindow
         ShowSection(_tillItem, _till);
     }
 
+    public void ShowShifts() => ShowSection(_shiftsItem, _shifts.Value);
+
+    /// <summary>The sales of one shift; its list becomes the open one.</summary>
+    public void ShowSalesOf(ListKey key, Guid shiftId)
+    {
+        if (ListService.Current?.Key != key)
+        {
+            ListService.Open(key);
+        }
+
+        ShowSales();
+        _sales.Value.ChooseShift(shiftId);
+    }
+
     public void ShowSales() => ShowSection(_salesItem, _sales.Value);
 
     public void ShowReport() => ShowSection(_reportItem, _report.Value);
@@ -296,6 +319,13 @@ public partial class MainWindow : MatWindow
         Push(_sale.Value);
     }
 
+    /// <summary>One shift: its drawer and the numbers of its sales.</summary>
+    public void ShowShift(ListKey key, Guid shiftId)
+    {
+        _shift.Value.LoadShift(key, shiftId);
+        Push(_shift.Value);
+    }
+
     /// <summary>"Verbindung hinzufügen", or signing a connection in again.</summary>
     public void ShowConnect(string? note = null, Connection? again = null)
     {
@@ -319,7 +349,11 @@ public partial class MainWindow : MatWindow
 
     private void Navigate(MatNavItem item)
     {
-        if (item == _salesItem)
+        if (item == _shiftsItem)
+        {
+            ShowShifts();
+        }
+        else if (item == _salesItem)
         {
             ShowSales();
         }
@@ -506,6 +540,9 @@ public partial class MainWindow : MatWindow
                 break;
             case Key.D4 or Key.NumPad4 when withCommand:
                 ShowLists();
+                break;
+            case Key.D5 or Key.NumPad5 when withCommand:
+                ShowShifts();
                 break;
             case Key.L when withCommand && !IsFullScreen:
                 ShowListMenu();

@@ -54,7 +54,7 @@ src/TapSale          the app: App (start, single instance, setup, tray, notifica
                      TrayBehavior, UpdateCoordinator, SelfTest, Snapshot, Ui
   Controls/          ProductTile, ProductParts (mark, data colours, pictures), TileGrid, Keypad, OverlayHost + OverlayDialog, PaymentDialog, ShiftDialog, MembersPanel,
                      PeriodPicker, LookChoice, DataTable (rows can be dragged), PageFrame, FormFields, EntryList …
-  Pages/             TillPage, SalesPage + SalePage, ReportPage, ListsPage, ListForm, ProductForm + CategoryForm, RefusedPage, ConnectPage, SettingsPage, AboutPage
+  Pages/             TillPage, SalesPage + SalePage, ShiftsPage, ReportPage (a second one of it is the page of one shift), ListsPage, ListForm, ProductForm + CategoryForm, RefusedPage, ConnectPage, SettingsPage, AboutPage
   Printing/          ReceiptSheet: the rows of the domain's `Receipt` drawn with Skia, for the printer, the PDF and the screen (Controls/PaperView)
   MatDesktop/        COPY of MatDesktop 0.6.1
 ```
@@ -114,6 +114,8 @@ src/TapSale          the app: App (start, single instance, setup, tray, notifica
 ## Decisions
 
 - **Selling needs no shift.** With an open shift every sale of the person at that list goes into it.
+- **"Kassenschicht" is a page of its own, as on the web** (`ShiftsPage`: the open shift, all before it), and each shift has a report, its sales (`SaleFilter.ShiftId`) and its CSV. Opening and
+  closing stay the one dialog of the till; a shift just closed is shown whole, except in full screen (a counter stays at its till).
 - **A shift the host refuses** (the same account has one open at another till, `shift_open`): in one transaction the shift goes from here, its closing is taken out of the outbox and
   its sales lose the `shiftId`, so they are booked without a shift instead of being refused one by one; a note under "Nicht übertragen" says so (`OutboxSender.ReleaseShift`, as on iOS).
   "Ohne Schicht senden" stays for a single sale the host refuses with `shift_unknown` (sold outside the time of its shift).

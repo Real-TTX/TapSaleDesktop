@@ -22,6 +22,7 @@ internal sealed class SalesPage : UserControl
     private readonly PeriodPicker _period = new();
     private readonly ComboBox _seller;
     private readonly ComboBox _product;
+    private readonly ComboBox _shift;
     private readonly Button _open = Ui.Button("eye", T("Ansehen", "View"), "MatButton.Primary");
     private readonly Button _print = Ui.Button("print", T("Beleg drucken", "Print receipt"));
     private readonly Button _copy = Ui.Button("copy", T("Beleg kopieren", "Copy receipt"));
@@ -30,6 +31,8 @@ internal sealed class SalesPage : UserControl
     private readonly TextBlock _sum = new() { VerticalAlignment = VerticalAlignment.Center };
     private List<PersonName> _sellers = [];
     private List<Product> _products = [];
+    private List<Shift> _shifts = [];
+    private Guid? _shiftAsked;
     private ListEntry? _entry;
     private bool _isLoading;
     private bool _refreshPosted;
@@ -38,8 +41,9 @@ internal sealed class SalesPage : UserControl
     {
         _list = new EntryList<SaleEntry>(T("Suchen: Produkt, Person, Beleg", "Search: product, person, receipt"), T("Verkäufe", "Sales"), Load, (_, _) => true, entry => entry.Sale.Id);
         _list.Toolbar.AddItem(_period);
-        _seller = _list.Toolbar.AddChoice(T("Verkäufer", "Seller"), [T("Alle Verkäufer", "All sellers")], 170);
-        _product = _list.Toolbar.AddChoice(T("Produkt", "Product"), [T("Alle Produkte", "All products")], 170);
+        _seller = _list.Toolbar.AddChoice(T("Verkäufer", "Seller"), [T("Alle Verkäufer", "All sellers")], 155);
+        _product = _list.Toolbar.AddChoice(T("Produkt", "Product"), [T("Alle Produkte", "All products")], 155);
+        _shift = _list.Toolbar.AddChoice(T("Schicht", "Shift"), [T("Alle Schichten", "All shifts")], 155);
         _period.Changed += (_, _) => RefreshList();
         _period.Today = () => _entry is { } entry ? ReportService.Today(entry.Key) : AppClock.Today;
         _list.Table
@@ -47,6 +51,7 @@ internal sealed class SalesPage : UserControl
             .AddColumn(T("Beleg", "Receipt"), "110", entry => DataTable<SaleEntry>.TextCell(SaleService.NumberOf(entry.Sale.Id), "Mat.TextMuted"))
             .AddColumn(T("Verkauft", "Sold"), "3*", entry => DataTable<SaleEntry>.TextCell(LinesOf(entry.Sale)))
             .AddColumn(T("Verkäufer", "Seller"), "1.3*", entry => DataTable<SaleEntry>.TextCell(entry.Sale.Seller.Name, "Mat.TextMuted"))
+            .AddColumn(T("Schicht", "Shift"), "1.1*", entry => DataTable<SaleEntry>.TextCell(ShiftOf(entry.Sale), "Mat.TextMuted"))
             .AddColumn(T("Zustand", "State"), "130", StateOf)
             .AddColumn(T("Betrag", "Amount"), "110", entry => DataTable<SaleEntry>.TextCell(Formats.Amount(entry.Sale.TotalCents, Currencies.Of(_entry?.List.Currency)), entry.Sale.TotalCents < 0 ? "Mat.DangerText" : null, isStrong: true), alignRight: true);
         _list.Table.EmptyText = T("Keine Verkäufe in dieser Auswahl.", "No sales in this selection.");
@@ -100,6 +105,8 @@ internal sealed class SalesPage : UserControl
     internal ComboBox SellerBox => _seller;
 
     internal ComboBox ProductBox => _product;
+
+    internal ComboBox ShiftBox => _shift;
 
     internal ListToolbar Toolbar => _list.Toolbar;
 
@@ -168,6 +175,7 @@ internal sealed class SalesPage : UserControl
             Fill(_seller, T("Alle Verkäufer", "All sellers"), _sellers.Select(person => person.Name));
             Fill(_product, T("Alle Produkte", "All products"), _products.Select(product => product.Name));
             _seller.IsVisible = entry.CanEdit && _sellers.Count > 1;
+            FillShifts(entry);
             _isLoading = false;
         }
 
@@ -188,13 +196,41 @@ internal sealed class SalesPage : UserControl
         UpdateActions();
     }
 
+    /// <summary>Every sale of one shift, whenever it was.</summary>
+    public void ChooseShift(Guid shiftId)
+    {
+        _shiftAsked = shiftId;
+        _isLoading = true;
+        _period.Choice.SelectedIndex = 4; // all days
+        _seller.SelectedIndex = _product.SelectedIndex = 0;
+        _list.Toolbar.SearchBox.Text = "";
+        _isLoading = false;
+        Refresh();
+    }
+
     /// <summary>The filter as the business layer takes it.</summary>
     internal SaleFilter Filter()
     {
         var (from, to) = _period.Days;
         return new SaleFilter(from, to, _seller is { IsVisible: true, SelectedIndex: > 0 } ? _sellers[_seller.SelectedIndex - 1].Id : null,
-            _product.SelectedIndex > 0 ? _products[_product.SelectedIndex - 1].Id : null, _list.Toolbar.SearchText);
+            _product.SelectedIndex > 0 ? _products[_product.SelectedIndex - 1].Id : null, _list.Toolbar.SearchText,
+            _shift.SelectedIndex > 0 ? _shifts[_shift.SelectedIndex - 1].Id : null);
     }
+
+    /// <summary>The shifts of the list as a choice, the newest first; the chosen one stays (two may be called the same, so it goes by the id).</summary>
+    private void FillShifts(ListEntry entry)
+    {
+        var chosen = _shiftAsked ?? (_shift.SelectedIndex > 0 ? _shifts[_shift.SelectedIndex - 1].Id : null);
+        _shiftAsked = null;
+        _shifts = [.. ShiftService.List(entry.Key).Select(state => state.Shift)];
+        _shift.ItemsSource = new List<string>([T("Alle Schichten", "All shifts"), .. _shifts.Select(shift => $"{ShiftService.NameOf(shift.Name)} · {Formats.When(shift.OpenedAt, entry.Connection.Zone)}")]);
+        _shift.SelectedIndex = _shifts.FindIndex(shift => shift.Id == chosen) + 1;
+        _shift.IsVisible = _shifts.Count > 0;
+    }
+
+    private string ShiftOf(Sale sale) => sale.ShiftId is not { } id || _shifts.Find(shift => shift.Id == id) is not { } shift ? "–"
+        : shift.Name is { Length: > 0 } name ? name
+        : shift.ClosedAt is null ? T("Läuft", "Open") : T("Ohne Namen", "Unnamed");
 
     private IReadOnlyList<SaleEntry> Load()
     {

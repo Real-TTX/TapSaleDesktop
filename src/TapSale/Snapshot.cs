@@ -48,7 +48,7 @@ internal static class Snapshot
         "setup-welcome", "setup-options", "setup-progress", "setup-finish", "setup-update", "setup-uninstall",
         "welcome", "connect-code",
         "till", "till-order", "till-list", "till-sections", "till-drilldown", "till-payment", "till-payout", "till-change", "till-receipt", "till-shift-open", "till-shift-close", "till-fullscreen", "till-narrow",
-        "sales", "sale", "report", "lists", "list-general", "list-tse", "list-products", "list-categories", "list-receipt", "list-share", "product-form", "category-form", "refused",
+        "shifts", "shift", "sales", "sale", "report", "lists", "list-general", "list-tse", "list-products", "list-categories", "list-receipt", "list-share", "product-form", "category-form", "refused",
         .. SettingsTabs.Select(tab => $"settings-{tab}"),
         "about", "toast",
     ];
@@ -335,6 +335,10 @@ internal static class Snapshot
         window.Height = 840;
         till.Cart.Clear();
 
+        window.ShowShifts();
+        Shot("shifts", waitLonger: true);
+        window.ShowShift(sample.Fair, ShiftService.List(sample.Fair).First(shift => !shift.IsOpen).Shift.Id);
+        Shot("shift", waitLonger: true);
         window.ShowSales();
         window.SalesPage.Period.Choice.SelectedIndex = 2;
         Shot("sales", waitLonger: true);

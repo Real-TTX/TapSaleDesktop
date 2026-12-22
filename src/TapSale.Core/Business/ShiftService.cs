@@ -23,6 +23,16 @@ public static class ShiftService
     public static ShiftState? Find(Guid connectionId, Guid shiftId) =>
         TapSaleStore.Read(store => store.FindShift(connectionId, shiftId) is { } shift ? StateOf(store, connectionId, shift) : null);
 
+    /// <summary>The shifts of a list that this computer knows (a seller: their own), the newest first, each with every sale of its drawer.</summary>
+    public static IReadOnlyList<ShiftState> List(ListKey key) => TapSaleStore.Read(store =>
+    {
+        var sales = store.Sales(key).Where(sale => sale.ShiftId is not null).ToLookup(sale => sale.ShiftId!.Value);
+        return store.Shifts(key).OrderByDescending(shift => shift.OpenedAt).Select(shift => new ShiftState(shift, ShiftRow.Of(shift, sales[shift.Id]))).ToList();
+    });
+
+    /// <summary>What a shift is called: the name it got when it was closed, else that it has none.</summary>
+    public static string NameOf(string? name) => name is { Length: > 0 } ? name : T("Schicht ohne Namen", "Unnamed shift");
+
     /// <summary>Opens a shift with the cash that is in the drawer (as typed).</summary>
     public static ShiftState Open(ListKey key, string openingCash)
     {

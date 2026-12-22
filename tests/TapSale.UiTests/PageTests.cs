@@ -353,6 +353,87 @@ public sealed class PageTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task The_shifts_have_a_page_a_report_and_their_sales()
+    {
+        var sample = SampleData.Create();
+        var window = await _data.WindowAsync();
+        window.ShowShifts();
+        await TestData.SettleAsync();
+        var page = window.ShiftsPage;
+        var shifts = ShiftService.List(sample.Fair);
+        Assert.Equal(shifts.Count, page.Table.ItemCount);
+        Assert.Equal(ShiftService.Current(sample.Fair) is not null, page.ExpectedText is not null);
+
+        var shift = shifts.First(entry => !entry.IsOpen);
+        page.Table.SelectedItem = page.Table.List.Items.OfType<ShiftState>().Single(entry => entry.Shift.Id == shift.Shift.Id);
+        await TestData.ClickAsync(page.ExportButton);
+        await TestData.UntilAsync(() => File.Exists(_data.SavedFile), "the file");
+        Assert.Equal(SaleService.ExportCsv(sample.Fair, new SaleFilter(ShiftId: shift.Shift.Id)), await File.ReadAllBytesAsync(_data.SavedFile!));
+
+        await TestData.ClickAsync(page.ViewButton);
+        await TestData.SettleAsync();
+        Assert.Same(window.ShiftPage, window.CurrentPage);
+        Assert.Equal(shift.Row.RevenueCents, window.ShiftPage.Report.RevenueCents);
+        Assert.Equal(shift.Row.SaleCount, window.ShiftPage.Report.SaleCount);
+        Assert.Equal(ShiftService.NameOf(shift.Shift.Name), window.ShiftPage.TitleText);
+
+        await TestData.ClickAsync(window.ShiftPage.ShiftSalesButton);
+        await TestData.SettleAsync();
+        Assert.IsType<SalesPage>(window.CurrentPage);
+        Assert.Equal(shift.Shift.Id, window.SalesPage.Filter().ShiftId);
+        Assert.All(window.SalesPage.Table.List.Items.OfType<SaleEntry>(), entry => Assert.Equal(shift.Shift.Id, entry.Sale.ShiftId));
+        DataEvents.Raise(DataChange.Sales); // what comes in meanwhile does not take the choice away
+        await TestData.SettleAsync();
+        Assert.Equal(shift.Shift.Id, window.SalesPage.Filter().ShiftId);
+    }
+
+    [AvaloniaFact]
+    public async Task The_page_of_the_shifts_opens_one_at_the_till_and_a_closed_one_is_shown_whole()
+    {
+        var key = TestData.AddFair();
+        var window = await _data.WindowAsync();
+        var command = OperatingSystem.IsMacOS() ? RawInputModifiers.Meta : RawInputModifiers.Control;
+        await TestData.PressAsync(window, Key.D5, command);
+        Assert.IsType<ShiftsPage>(window.CurrentPage);
+        Assert.Null(window.ShiftsPage.ExpectedText);
+        Assert.False(window.ShiftsPage.ViewButton.IsEnabled || window.ShiftsPage.SalesButton.IsEnabled);
+        await TestData.ClickAsync(window.ShiftsPage.ToggleButton);
+        Assert.IsType<TillPage>(window.CurrentPage);
+        window.TillPage.Shift!.Cash.Set(10000);
+        window.TillPage.Shift.Save();
+        await TestData.SettleAsync();
+        Assert.IsType<TillPage>(window.CurrentPage); // one goes on selling
+        window.TillPage.Add(window.TillPage.Tiles[0].Product);
+        window.TillPage.Pay();
+        window.TillPage.Payment!.Book();
+        window.ShowShifts();
+        await TestData.SettleAsync();
+        Assert.Contains("103,50", window.ShiftsPage.ExpectedText);
+
+        await TestData.ClickAsync(window.ShiftsPage.ToggleButton);
+        window.TillPage.Shift!.Cash.Set(10300);
+        window.TillPage.Shift.Save();
+        await TestData.SettleAsync();
+        Assert.Same(window.ShiftPage, window.CurrentPage);
+        Assert.Equal((350, 1), (window.ShiftPage.Report.RevenueCents, window.ShiftPage.Report.SaleCount));
+        Assert.Equal(-50, Assert.Single(ShiftService.List(key)).Row.DifferenceCents);
+        window.GoBack();
+        Assert.IsType<TillPage>(window.CurrentPage);
+
+        window.ToggleFullScreen(); // a counter stays at its till
+        window.TillPage.ShowShift();
+        window.TillPage.Shift!.Cash.Set(0);
+        window.TillPage.Shift.Save();
+        window.TillPage.ShowShift();
+        window.TillPage.Shift!.Cash.Set(0);
+        window.TillPage.Shift.Save();
+        await TestData.SettleAsync();
+        Assert.IsType<TillPage>(window.CurrentPage);
+        Assert.True(window.IsFullScreen);
+        Assert.Contains("auf den Cent", window.TillPage.Message.Text);
+    }
+
+    [AvaloniaFact]
     public async Task The_report_counts_what_the_domain_counts()
     {
         var sample = SampleData.Create();

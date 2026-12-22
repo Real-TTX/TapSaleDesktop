@@ -191,6 +191,11 @@ internal static class SelfTest
             await Settle();
             Ensure(window.TillPage.Shift is not null, "no shift dialog");
             window.TillPage.CloseDialog();
+            window.ShowShifts();
+            await Settle();
+            Ensure(window.ShiftsPage.Table.ItemCount >= 1, "no shift listed");
+            window.ShowShift(ListService.Current!.Key, window.ShiftsPage.Table.SelectedItem!.Shift.Id);
+            await Settle();
             window.ShowSales();
             await Settle();
             Ensure(window.SalesPage.Table.ItemCount >= 1, "no sale of today listed");

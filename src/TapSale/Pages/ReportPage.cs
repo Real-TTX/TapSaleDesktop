@@ -14,7 +14,8 @@ namespace TapSale.Pages;
 
 /// <summary>
 /// "Auswertung": the numbers of the open list for chosen days – revenue, sales, average, by product, day, seller and shift. Computed by the domain from the sales
-/// known here, so they are the same as at the server and work without a network.
+/// known here, so they are the same as at the server and work without a network. A second one of it shows a single shift (<see cref="LoadShift"/>): its drawer, and
+/// the numbers of its sales whenever they were.
 /// </summary>
 internal sealed class ReportPage : UserControl
 {
@@ -27,15 +28,45 @@ internal sealed class ReportPage : UserControl
     private readonly InfoBar _refused = new() { Margin = new Thickness(0) };
     private readonly StackPanel _parts = new() { Spacing = 22 };
     private ListEntry? _entry;
+    private readonly bool _isOfShift;
+    private readonly Button _back = Ui.Button("back", T("Zurück", "Back"));
+    private readonly Button _shiftSales = Ui.Button("list", T("Verkäufe", "Sales"), "MatButton.Primary");
+    private readonly Button _shiftExport = Ui.Button("download", T("CSV exportieren", "Export CSV"));
+    private ListKey _shiftList;
+    private Guid _shiftId;
     private bool _refreshPosted;
 
     public ReportPage()
+        : this(isOfShift: false)
     {
+    }
+
+    /// <param name="isOfShift">The report of one shift, a page on top of another.</param>
+    public ReportPage(bool isOfShift)
+    {
+        _isOfShift = isOfShift;
         _period.Today = () => _entry is { } entry ? ReportService.Today(entry.Key) : AppClock.Today;
         _period.Changed += (_, _) => Refresh();
         _period.Margin = new Thickness(0, 0, 0, 4);
         var tiles = new TileGrid { FixedColumns = 4, Children = { _revenue, _sales, _average, _cancelled } };
-        _frame.SetToolbar(_period);
+        if (isOfShift)
+        {
+            _back.Click += (_, _) => Ui.MainOf(this)?.GoBack();
+            _shiftSales.Click += (_, _) => Ui.MainOf(this)?.ShowSalesOf(_shiftList, _shiftId);
+            _shiftExport.Click += async (_, _) =>
+            {
+                if (_entry is { } entry && ShiftService.Find(_shiftList.ConnectionId, _shiftId) is { } shift)
+                {
+                    await ShiftsPage.ExportAsync(this, _frame.Message, entry, shift);
+                }
+            };
+            _frame.SetFooter(new ActionBar { Children = { _shiftSales, _back, _shiftExport } });
+        }
+        else
+        {
+            _frame.SetToolbar(_period);
+        }
+
         _frame.Body = new ScrollViewer
         {
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
@@ -53,11 +84,31 @@ internal sealed class ReportPage : UserControl
 
     internal string SalesText => _sales.Value;
 
+    internal Button ShiftSalesButton => _shiftSales;
+
+    internal Button ShiftExportButton => _shiftExport;
+
+    internal string TitleText => _frame.TitleText.Text ?? "";
+
     /// <summary>The report on the screen (tests).</summary>
     internal Report Report { get; private set; } = new();
 
+    /// <summary>The shift this page is about.</summary>
+    public void LoadShift(ListKey list, Guid shiftId)
+    {
+        (_shiftList, _shiftId) = (list, shiftId);
+        _frame.Message.Hide();
+        Refresh();
+    }
+
     public void Refresh()
     {
+        if (_isOfShift)
+        {
+            RefreshShift();
+            return;
+        }
+
         _entry = ListService.Current;
         _frame.ShowTools(_entry is not null);
         _parts.Children.Clear();
@@ -70,12 +121,53 @@ internal sealed class ReportPage : UserControl
         var (from, to) = _period.Days;
         Report = ReportService.Build(entry.Key, from, to);
         _frame.Subtitle = entry.CanEdit ? F("An „{0}“.", "At “{0}”.", entry.Name) : F("Deine Verkäufe an „{0}“.", "Your sales at “{0}”.", entry.Name);
-        _revenue.Show(Formats.Amount(Report.RevenueCents, entry.Currency), _period.Text);
+        ShowNumbers(entry, _period.Text);
+    }
+
+    private void RefreshShift()
+    {
+        _entry = ListService.Find(_shiftList);
+        _parts.Children.Clear();
+        _refused.Hide();
+        var shift = ShiftService.Find(_shiftList.ConnectionId, _shiftId);
+        _shiftSales.IsEnabled = _shiftExport.IsEnabled = shift is { Row: { SaleCount: > 0 } or { CancellationCount: > 0 } };
+        if (_entry is not { } entry || shift is null)
+        {
+            _frame.TitleText.Text = T("Kassenschicht", "Cash shift");
+            _frame.Subtitle = T("Diese Schicht gibt es nicht mehr.", "This shift no longer exists.");
+            _shiftSales.IsEnabled = _shiftExport.IsEnabled = false;
+            Report = new Report();
+            return;
+        }
+
+        var zone = entry.Connection.Zone;
+        Report = ReportService.Build(entry.Key, shiftId: _shiftId);
+        _frame.TitleText.Text = ShiftService.NameOf(shift.Shift.Name);
+        _frame.Subtitle = F("Kassenschicht von {0} an „{1}“.", "Cash shift of {0} at “{1}”.", shift.Shift.Seller.Name, entry.Name);
+        var row = shift.Row;
+        _parts.Children.Add(Ui.Card(new MatFacts
+        {
+            Facts =
+            [
+                new MatFact(T("Beginn", "Opened"), Formats.When(row.OpenedAt, zone)),
+                new MatFact(T("Ende", "Closed"), row.ClosedAt is { } closed ? Formats.When(closed, zone) : T("läuft noch", "still open")),
+                new MatFact(T("Wechselgeld", "Opening cash"), Formats.Amount(row.OpeningCents, entry.Currency)),
+                new MatFact(T("Soll in der Kasse", "Should be in the drawer"), Formats.Amount(row.ExpectedCents, entry.Currency)),
+                new MatFact(T("Gezählt", "Counted"), row.CountedCents is { } counted ? Formats.Amount(counted, entry.Currency) : "–"),
+                new MatFact(T("Differenz", "Difference"), row.DifferenceCents is { } difference ? Formats.Signed(difference, entry.Currency) : "–"),
+            ],
+        }, new Thickness(20, 14)));
+        ShowNumbers(entry, null);
+    }
+
+    private void ShowNumbers(ListEntry entry, string? period)
+    {
+        _revenue.Show(Formats.Amount(Report.RevenueCents, entry.Currency), period);
         _sales.Show(Formats.Count(Report.SaleCount));
         _average.Show(Formats.Amount(ReportService.AverageCents(Report), entry.Currency), T("je Verkauf", "per sale"));
         _cancelled.Show(Formats.Count(Report.CancellationCount));
         var refused = RefusedService.Of(entry.Key);
-        if (refused.Count > 0)
+        if (refused.Count > 0 && !_isOfShift)
         {
             _refused.Show(F("{0} nicht übertragene Verkäufe ({1}) sind hier nicht enthalten.", "{0} sales that were not transferred ({1}) are not included here.", refused.Count, Formats.Amount(refused.TotalCents, entry.Currency)), InfoSeverity.Warning);
         }
@@ -87,6 +179,12 @@ internal sealed class ReportPage : UserControl
         if (Report.ByProduct.Count == 0 && Report.ByShift.Count == 0)
         {
             _parts.Children.Add(new EmptyState("chart-bar", T("Keine Verkäufe", "No sales"), T("In diesen Tagen wurde nichts verkauft.", "Nothing was sold on these days.")));
+            return;
+        }
+
+        if (Report.ByProduct.Count == 0 && _isOfShift)
+        {
+            _parts.Children.Add(new EmptyState("chart-bar", T("Keine Verkäufe", "No sales"), T("In dieser Schicht wurde nichts verkauft.", "Nothing was sold in this shift.")));
             return;
         }
 
@@ -114,7 +212,7 @@ internal sealed class ReportPage : UserControl
                     [Formats.Amount(row.NetCents, entry.Currency), Formats.Amount(row.TaxCents, entry.Currency), Formats.Amount(row.GrossCents, entry.Currency)], null)));
         }
 
-        if (Report.ByShift.Count > 0)
+        if (Report.ByShift.Count > 0 && !_isOfShift)
         {
             AddShifts(entry);
         }
@@ -128,7 +226,7 @@ internal sealed class ReportPage : UserControl
         var zone = entry.Connection.Zone;
         Add(T("Schichten", "Shifts"), [T("Schicht", "Shift"), T("Wechselgeld", "Opening"), T("Einnahmen", "Revenue"), T("Soll", "Expected"), T("Gezählt", "Counted"), T("Differenz", "Difference")],
             Report.ByShift.Select(row => new Row(
-                $"{(row.Name is { Length: > 0 } name ? name : T("Schicht", "Shift"))} · {row.Seller.Name}",
+                $"{ShiftService.NameOf(row.Name)} · {row.Seller.Name}",
                 [
                     Formats.Amount(row.OpeningCents, entry.Currency), Formats.Amount(row.RevenueCents, entry.Currency), Formats.Amount(row.ExpectedCents, entry.Currency),
                     row.CountedCents is { } counted ? Formats.Amount(counted, entry.Currency) : T("offen", "open"),
@@ -136,7 +234,8 @@ internal sealed class ReportPage : UserControl
                 ],
                 null,
                 $"{Formats.When(row.OpenedAt, zone)} – {(row.ClosedAt is { } closed ? Formats.Time(closed, zone) : T("jetzt", "now"))}",
-                row.DifferenceCents is null or 0 ? null : "Mat.WarningText")));
+                row.DifferenceCents is null or 0 ? null : "Mat.WarningText",
+                () => Ui.MainOf(this)?.ShowShift(entry.Key, row.ShiftId))));
     }
 
     /// <param name="Name">What the row is about.</param>
@@ -144,7 +243,8 @@ internal sealed class ReportPage : UserControl
     /// <param name="Share">How long its bar is (0 … 1); null: no bar.</param>
     /// <param name="Detail">A second line under the name.</param>
     /// <param name="LastColor">The colour of the last number.</param>
-    private sealed record Row(string Name, string[] Values, double? Share, string? Detail = null, string? LastColor = null);
+    /// <param name="Open">What a click on the name opens; null: it is only text.</param>
+    private sealed record Row(string Name, string[] Values, double? Share, string? Detail = null, string? LastColor = null, Action? Open = null);
 
     private void Add(string title, string[] headers, IEnumerable<Row> rows)
     {
@@ -181,7 +281,15 @@ internal sealed class ReportPage : UserControl
             grid.Children.Add(Ui.Cell(Ui.Line(new Thickness(0, 4)), line, 0, headers.Length));
             line++;
             NewLine(34);
-            var name = new StackPanel { Spacing = 5, Children = { new TextBlock { Text = row.Name, TextTrimming = TextTrimming.CharacterEllipsis } } };
+            Control label = new TextBlock { Text = row.Name, TextTrimming = TextTrimming.CharacterEllipsis };
+            if (row.Open is { } open)
+            {
+                var link = new Button { Content = label, HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(0) }.Themed("MatButton.Link");
+                link.Click += (_, _) => open();
+                label = link;
+            }
+
+            var name = new StackPanel { Spacing = 5, Children = { label } };
             if (row.Detail is not null)
             {
                 name.Children.Add(new TextBlock { Text = row.Detail }.Themed("MatText.Faint"));

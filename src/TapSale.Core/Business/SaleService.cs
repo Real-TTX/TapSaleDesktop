@@ -4,7 +4,7 @@ using TapSale.Core.Models;
 namespace TapSale.Core.Business;
 
 /// <summary>What the history of a list shows: days count in the time zone of the person, both ends count.</summary>
-public sealed record SaleFilter(DateOnly? From = null, DateOnly? To = null, string? SellerId = null, Guid? ProductId = null, string Text = "");
+public sealed record SaleFilter(DateOnly? From = null, DateOnly? To = null, string? SellerId = null, Guid? ProductId = null, string Text = "", Guid? ShiftId = null);
 
 /// <summary>A sale with what a table and its page say about it.</summary>
 /// <param name="CancelledBy">The sale that cancels it, or null.</param>
@@ -130,10 +130,12 @@ public static class SaleService
         var pending = store.PendingRecords(key.ConnectionId);
         var cancellations = store.Cancellations(key);
         var text = filter.Text.Trim();
+        var shifts = text.Length == 0 ? [] : store.Shifts(key).Where(shift => shift.Name?.Contains(text, StringComparison.CurrentCultureIgnoreCase) == true).Select(shift => shift.Id).ToHashSet();
         return sales
             .Where(sale => (filter.SellerId is null || sale.Seller.Id == filter.SellerId)
                            && (filter.ProductId is null || sale.Lines.Any(line => line.ProductId == filter.ProductId))
-                           && (text.Length == 0 || Matches(sale, text)))
+                           && (filter.ShiftId is null || sale.ShiftId == filter.ShiftId)
+                           && (text.Length == 0 || Matches(sale, text) || (sale.ShiftId is { } shift && shifts.Contains(shift))))
             .OrderByDescending(sale => sale.SoldAt).ThenByDescending(sale => sale.Id)
             .Select(sale => new SaleEntry(sale, cancellations.GetValueOrDefault(sale.Id), pending.Contains(sale.Id)))
             .ToList();
@@ -167,7 +169,7 @@ public static class SaleService
     }
 
     internal static byte[] Csv(IEnumerable<Sale> sales, Connection connection, Func<Guid, string?> listName, Func<Guid, string?> listCurrency) => SaleCsv.Bytes(TapSaleStore.Read(store =>
-        SaleCsv.Write(sales, listName, listCurrency, shift => store.FindShift(connection.Id, shift)?.Name, connection.Zone, CoreLanguage.Code)));
+        SaleCsv.Write(sales, listName, listCurrency, shift => store.FindShift(connection.Id, shift) is { } found ? ShiftService.NameOf(found.Name) : null, connection.Zone, CoreLanguage.Code)));
 
     /// <summary>The sale this computer made last at a list ("Beleg drucken" at the till, also after a new start); null: none yet.</summary>
     public static Sale? Last(ListKey key) => TapSaleStore.Read(store => store.Sales(key).Where(sale => sale.Kind == SaleKind.Sale && sale.Device == SettingsService.DeviceName).MaxBy(sale => sale.SoldAt));

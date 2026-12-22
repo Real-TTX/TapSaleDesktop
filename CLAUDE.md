@@ -56,7 +56,7 @@ src/TapSale          the app: App (start, single instance, setup, tray, notifica
                      PeriodPicker, LookChoice, DataTable (rows can be dragged), PageFrame, FormFields, EntryList …
   Pages/             TillPage, SalesPage + SalePage, ShiftsPage, ReportPage (a second one of it is the page of one shift), ListsPage, ListForm, ProductForm + CategoryForm, RefusedPage, ConnectPage, SettingsPage, AboutPage
   Printing/          ReceiptSheet: the rows of the domain's `Receipt` drawn with Skia, for the printer, the PDF and the screen (Controls/PaperView)
-  MatDesktop/        COPY of MatDesktop 0.6.1
+  MatDesktop/        COPY of MatDesktop 0.6.2
 ```
 
 ## Rules

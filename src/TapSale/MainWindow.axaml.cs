@@ -474,10 +474,14 @@ public partial class MainWindow : MatWindow
         }
     }
 
+    /// <summary>The person closes the window. Not so when TapSale ends, and when the system logs off or restarts: a window that stays open would refuse that for the whole computer.</summary>
+    internal static bool HidesInsteadOfClosing(WindowCloseReason reason, bool isExiting) =>
+        !isExiting && reason is not (WindowCloseReason.ApplicationShutdown or WindowCloseReason.OSShutdown);
+
     protected override void OnClosing(WindowClosingEventArgs e)
     {
         // The X (and Alt+F4) hides, or ends TapSale when it does not live in the tray.
-        if (!IsExiting)
+        if (HidesInsteadOfClosing(e.CloseReason, IsExiting))
         {
             e.Cancel = true;
             CloseOrHide();

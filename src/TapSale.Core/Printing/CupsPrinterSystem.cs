@@ -9,9 +9,18 @@ namespace TapSale.Core.Printing;
 /// (<c>cupsGetDestMediaDefault</c>: its size and margins), or on a piece of a roll as long as the receipt. The temporary file is deleted as soon as CUPS has read it.
 /// </summary>
 [SupportedOSPlatform("macos")]
+[SupportedOSPlatform("linux")]
 internal sealed unsafe partial class CupsPrinterSystem : IPrinterSystem
 {
     private const string Library = "/usr/lib/libcups.2.dylib";
+
+    static CupsPrinterSystem()
+    {
+        if (OperatingSystem.IsLinux())
+        {
+            NativeLibrary.SetDllImportResolver(typeof(CupsPrinterSystem).Assembly, (name, _, _) => name == Library ? NativeLibrary.Load("libcups.so.2") : IntPtr.Zero);
+        }
+    }
 
     public IReadOnlyList<PrinterInfo> GetPrinters()
     {

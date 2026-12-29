@@ -17,7 +17,7 @@ public static class PrintService
     [AllowNull]
     public static IPrinterSystem System
     {
-        get => _system ??= OperatingSystem.IsWindows() ? new GdiPrinterSystem() : OperatingSystem.IsMacOS() ? new CupsPrinterSystem() : new NoPrinterSystem();
+        get => _system ??= OperatingSystem.IsWindows() ? new GdiPrinterSystem() : OperatingSystem.IsMacOS() || OperatingSystem.IsLinux() ? new CupsPrinterSystem() : new NoPrinterSystem();
         set => _system = value;
     }
 

@@ -49,7 +49,7 @@ internal sealed class ReceiptSheet : IPrintSheet, IDisposable
 
     public double Height { get; private set; }
 
-    private static SKTypeface Face(SKFontStyle style) => SKTypeface.FromFamilyName(OperatingSystem.IsMacOS() ? "Helvetica Neue" : "Segoe UI", style) ?? SKTypeface.Default;
+    private static SKTypeface Face(SKFontStyle style) => SKTypeface.FromFamilyName(OperatingSystem.IsMacOS() ? "Helvetica Neue" : OperatingSystem.IsLinux() ? MatDesktop.MatFonts.Sans : "Segoe UI", style) ?? SKTypeface.Default;
 
     /// <summary>The last point at the right stays free: a printer that rounds the width down would cut the currency sign.</summary>
     private double Right => Width - 1;

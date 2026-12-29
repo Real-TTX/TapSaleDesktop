@@ -35,7 +35,7 @@ internal static class ProductParts
         FontSize = size,
         // never bold: an emboldened glyph loses its colours
         FontWeight = FontWeight.Normal,
-        FontFamily = new FontFamily(OperatingSystem.IsMacOS() ? "Apple Color Emoji" : "Segoe UI Emoji"),
+        FontFamily = new FontFamily(OperatingSystem.IsMacOS() ? "Apple Color Emoji" : OperatingSystem.IsLinux() ? "Noto Color Emoji" : "Segoe UI Emoji"),
         HorizontalAlignment = HorizontalAlignment.Center,
         VerticalAlignment = VerticalAlignment.Center,
         TextAlignment = TextAlignment.Center,

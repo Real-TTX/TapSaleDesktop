@@ -1,4 +1,4 @@
-# TapSale für Windows und macOS
+# TapSale für Windows, macOS und Linux
 
 **Die Kasse für Vereine und Veranstaltungen** (C#, Avalonia mit MatDesktop): Produkte antippen, kassieren, Rückgeld sehen. Auf diesem Computer ganz
 ohne Konto, in **MatCloud** oder auf einem **eigenen Server**, allein oder mit anderen. Ein Verkauf liegt immer zuerst auf dem Computer und wird
@@ -85,6 +85,7 @@ Alle sprechen dieselbe [App-API](https://github.com/Real-TTX/TapSale/blob/main/d
 - **Windows:** `TapSaleSetup.exe` aus dem [Release-Kanal](../../releases/tag/release-channel) starten. Ohne Administratorrechte, für dein Benutzerkonto.
 - **macOS:** `TapSale-macOS-arm64.dmg` (Apple Silicon) bzw. `-x64.dmg` (Intel) öffnen und TapSale in „Programme“ ziehen. Beim ersten Start: Rechtsklick ›
   Öffnen (die App ist ohne Apple-Zertifikat signiert).
+- **Linux** (x64): `TapSale-linux-x64.tar.gz` entpacken und `./install.sh` starten – ohne Root-Rechte; `./install.sh --remove` entfernt es wieder.
 
 Für Administratoren: `TapSaleSetup.exe --quiet [--desktop-shortcut=yes|no] [--autostart=yes|no] [--automatic-updates=yes|no] [--minimize-to-tray=yes|no] [--start]`,
 `--update`, `--configure`, `--uninstall --quiet`. Richtlinien (Windows: `HKLM\SOFTWARE\Policies\TapSale`, DWORD 1; macOS: Konfigurationsprofil für

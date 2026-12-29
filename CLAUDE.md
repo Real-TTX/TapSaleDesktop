@@ -4,7 +4,7 @@ Guidance for working in this repository. Keep it in sync with the code: update i
 
 ## What TapSale Desktop is
 
-**TapSale** for Windows and macOS: the till (cash register) for clubs and events. The product is TapSale (repository `Real-TTX/TapSale`: server, web app, the
+**TapSale** for Windows, macOS and Linux: the till (cash register) for clubs and events. The product is TapSale (repository `Real-TTX/TapSale`: server, web app, the
 module for MatCloud); this is its desktop app, TapSaleMobile the one for iPhone and iPad. All clients speak the same app API (TapSale `docs/APP-API.md`, the
 binding contract; its "Clarifications" too) and compute with the same domain package. The concept: TapSale `docs/CONCEPT.md`; the faults of the old web till that
 must not come back: TapSale `docs/REVIEW.md` (tests here name their number).
@@ -33,6 +33,11 @@ Stack: **.NET 10**, C#, **Avalonia 11.3** with **MatDesktop** (the desktop toolk
 - `TapSale.exe --snapshot <folder> [--language en]` draws every window (docs/images); a new page or dialog goes into `Snapshot.cs`. The UI tests draw the whole snapshot in
   German (light, dark) and once in English, where no German text may be left.
 - `TapSale.exe --self-test <report>` checks the published, trimmed program; CI runs it.
+- **Linux** (x86-64): `scripts/package-linux.sh` builds `TapSale-linux-x64.tar.gz` with its `install.sh` (no root,
+  `~/.local/opt/TapSale`; the app's own values in `scripts/linux-app.conf`), `scripts/smoke-linux.sh` installs and starts it on an
+  empty desktop in the CI job `linux`. It prints with CUPS. The three scripts and `LinuxApp.cs` are COPIES from MatLauncher
+  (`tools/linux`; package, places and limits: its docs/LINUX.md): never edit them here, change them there and run `node
+  tools/linux/copy.mjs ../TapSaleDesktop`.
 - Icons: `node tools/icons/render.mjs` (Matthix.Apps as sibling; no browser).
 
 ## Map

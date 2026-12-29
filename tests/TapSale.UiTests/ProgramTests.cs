@@ -145,8 +145,8 @@ public sealed partial class ProgramTests : IDisposable
     [Fact]
     public void No_text_is_german_only()
     {
-        // ProductColors has its pairs in a record, the self test runs in German, a problem report is a file for the developer
-        string[] allowed = ["ProductColors.cs", "SelfTest.cs", "ProblemReports.cs"];
+        // ProductColors has its pairs in a record, the self test runs in German, LinuxApp is a copy from MatLauncher with pairs of its own, a problem report is a file for the developer
+        string[] allowed = ["ProductColors.cs", "SelfTest.cs", "ProblemReports.cs", "LinuxApp.cs"];
         var literal = new Regex("\"(?:[^\"\\\\]|\\\\.)*[äöüÄÖÜß](?:[^\"\\\\]|\\\\.)*\"");
         var pair = new Regex("(?:\\bT\\(|\\bF\\(|MatLanguage\\.T\\()\\s*@?\\$?$");
         var findings = new List<string>();

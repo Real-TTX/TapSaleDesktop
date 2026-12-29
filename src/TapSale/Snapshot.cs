@@ -460,7 +460,7 @@ internal static class Snapshot
     private static void Save(TopLevel topLevel, string folder, string name, SnapshotReport report)
     {
         AvaloniaHeadlessPlatform.ForceRenderTimerTick();
-        var frame = topLevel.CaptureRenderedFrame() ?? throw new InvalidOperationException($"{name}: no frame was rendered");
+        using var frame = topLevel.CaptureRenderedFrame() ?? throw new InvalidOperationException($"{name}: no frame was rendered");
         frame.Save(Path.Combine(folder, name));
         report.Written.Add(name);
         InspectForTests?.Invoke(name, topLevel);

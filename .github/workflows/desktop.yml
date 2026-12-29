@@ -217,6 +217,8 @@ jobs:
           dotnet-version: ${{ env.DOTNET_VERSION }}
 
       - name: Restore
+        env:
+          NUGET_AUTH_TOKEN: ${{ github.token }}
         run: dotnet restore TapSale.slnx
 
       - name: Build
@@ -230,6 +232,8 @@ jobs:
       # Per architecture: the app, TapSale.app with dmg and zip (scripts/package-macos.sh).
       - name: Publish and package (x64)
         if: ${{ !cancelled() }}
+        env:
+          NUGET_AUTH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail

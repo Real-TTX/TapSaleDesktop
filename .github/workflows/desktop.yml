@@ -372,3 +372,4 @@ jobs:
           done
           gh release create "v${version}" --target "$GITHUB_SHA" --title "TapSale ${version}" --generate-notes \
             "TapSaleSetup-${version}.exe" "TapSale-${version}-macOS-arm64.dmg" "TapSale-${version}-macOS-x64.dmg"
+          gh release upload "v${version}" *-linux-x64.tar.gz

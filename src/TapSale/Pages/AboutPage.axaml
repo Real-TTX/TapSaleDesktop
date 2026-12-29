@@ -18,7 +18,7 @@
                 <TextBlock FontSize="{DynamicResource Mat.FontSize2xl}" FontWeight="SemiBold">
                   <Run Text="Tap" /><Run Text="Sale" Foreground="{DynamicResource Mat.AccentText}" />
                 </TextBlock>
-                <TextBlock Text="{mat:T 'TapSale Desktop – für Windows und macOS', 'TapSale Desktop – for Windows and macOS'}" FontWeight="SemiBold" />
+                <TextBlock Text="{mat:T 'TapSale Desktop – für Windows, macOS und Linux', 'TapSale Desktop – for Windows, macOS and Linux'}" FontWeight="SemiBold" />
                 <TextBlock Text="{mat:T 'Die Kasse für Vereine und Veranstaltungen', 'The till for clubs and events'}" Theme="{StaticResource MatText.Muted}" />
                 <SelectableTextBlock x:Name="VersionText" FontSize="{DynamicResource Mat.FontSizeSm}" />
               </StackPanel>

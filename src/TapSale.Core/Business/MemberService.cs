@@ -74,9 +74,9 @@ public static class MemberService
         var entry = ListService.Get(key);
         AccessPolicy.EnsureMay(entry, action);
         AccessPolicy.EnsureConnectionAllowed(entry.Connection.Kind);
-        if (entry.Connection.IsSignedOut || ConnectionService.ReadToken(entry.Connection) is not { } token)
+        if (entry.Connection.IsSignedOut || await Task.Run(() => ConnectionService.ReadToken(entry.Connection)) is not { } token)
         {
-            throw new BusinessException(F("Du bist bei {0} abgemeldet. Melde dich neu an (Einstellungen › Verbindungen).", "You are signed out of {0}. Sign in again (Settings › Connections).",
+            throw new BusinessException(ConnectionService.IsLocked(entry.Connection) ? ConnectionService.KeyringLocked : F("Du bist bei {0} abgemeldet. Melde dich neu an (Einstellungen › Verbindungen).", "You are signed out of {0}. Sign in again (Settings › Connections).",
                 ConnectionService.NameOf(entry.Connection)));
         }
 

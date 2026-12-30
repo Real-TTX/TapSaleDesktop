@@ -203,7 +203,7 @@ public static class ConnectionService
         }
 
         SyncService.Stop(connectionId);
-        if (!connection.IsLocal && !connection.IsSignedOut && ReadToken(connection) is { } token)
+        if (!connection.IsLocal && !connection.IsSignedOut && await Task.Run(() => ReadToken(connection)) is { } token)
         {
             await SignOutAtHostAsync(connection, token);
         }
@@ -243,6 +243,11 @@ public static class ConnectionService
 
     internal static string? ReadToken(Connection connection) =>
         TokenStore.Read(AccountOf(connection.Id), TapSaleStore.Read(store => store.ProtectedToken(connection.Id)));
+
+    /// <summary>Linux: this computer is signed in there, but the keyring with its sign-in is closed (a computer that signs in without a password).</summary>
+    internal static bool IsLocked(Connection connection) => !connection.IsSignedOut && TokenStore.IsLocked(AccountOf(connection.Id));
+
+    internal static string KeyringLocked => T("Schlüsselbund gesperrt – zum Entsperren die App neu starten", "Keyring locked – restart the app to unlock it");
 
     /// <summary>The address as it is kept: http(s), no trailing slash; MatCloud's default for an empty one.</summary>
     internal static string NormalizeUrl(ConnectionKind kind, string? serverUrl)

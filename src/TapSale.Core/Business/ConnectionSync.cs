@@ -70,6 +70,12 @@ internal sealed class ConnectionSync(Guid connectionId)
                 }
 
                 using var client = CreateClient();
+                if (client is null && OperatingSystem.IsLinux() && ConnectionService.Find(connectionId) is { IsLocal: false, IsSignedOut: false } &&
+                    await LinuxApp.WaitForKeyringAsync(stop, () => Report(ConnectionState.Offline, ConnectionService.KeyringLocked)))
+                {
+                    continue; // still signed in: a computer that signs in without a password has a closed keyring
+                }
+
                 if (client is null)
                 {
                     SignedOut();

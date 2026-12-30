@@ -24,9 +24,9 @@ public static class TransferService
 
         var target = ConnectionService.Get(targetConnectionId);
         AccessPolicy.EnsureConnectionAllowed(target.Kind);
-        if (target.IsLocal || target.IsSignedOut || ConnectionService.ReadToken(target) is not { } token)
+        if (target.IsLocal || target.IsSignedOut || await Task.Run(() => ConnectionService.ReadToken(target), ct) is not { } token)
         {
-            throw new BusinessException(F("Melde dich zuerst bei {0} an.", "Sign in to {0} first.", ConnectionService.NameOf(target)));
+            throw new BusinessException(!target.IsLocal && ConnectionService.IsLocked(target) ? ConnectionService.KeyringLocked : F("Melde dich zuerst bei {0} an.", "Sign in to {0} first.", ConnectionService.NameOf(target)));
         }
 
         // The host takes the list itself before anything moves: when it cannot or may not, everything stays here as it was.
